@@ -1,10 +1,10 @@
 {
-  "source_commit": "604f1ff59e703d1349387352e0babe5e5054fa9e",
+  "source_commit": "b6610625ac016e6119607337f31a148859f82f7c",
   "assets": [
     "framework-XU8gKkFC.js",
     "image-DxprlA4e.js",
     "index-DH58VkB0.js",
-    "index-vxdXanoC.css",
+    "index-xKLeXFX7.css",
     "layout-segment-context-B1pUIiso.js",
     "link-BZQnsazb.js",
     "query-D2V9OaoK.js",
@@ -16,6 +16,10 @@
     {
       "file": "index-C5VwUqbH.js",
       "until": "2026-12-07T01:00:00.000Z"
+    },
+    {
+      "file": "index-vxdXanoC.css",
+      "until": "2026-12-07T03:00:00.000Z"
     },
     {
       "file": "layout-segment-context-g4gyN69C.js",
