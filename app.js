@@ -213,15 +213,20 @@ function createJourneyRunning(root, data, api) {
     });
     const directions = [0, Math.PI, -Math.PI / 2, Math.PI / 2, Math.PI / 4, -Math.PI / 4, 3 * Math.PI / 4, -3 * Math.PI / 4];
     const placed = [];
-    records.forEach((record) => {
+    // 決まりの幅（maxDisplacement）の中で置ける点は、前と同じ場所に置く。置けない点だけ、2 倍の幅まで広げて探す
+    // （2026-12-06。12/5 のデータで POINT / RACE のペース × 平均距離に 29 足目が加わり、shoe-38 が 48px 以内に置けず地図ごと出なかった。広げた点は引き出し線が付く）
+    const pick = (record, limit) => {
       const candidates = [{ dx: 0, dy: 0, distance: 0 }];
-      for (let radius = 6; radius <= maxDisplacement; radius += 6) directions.forEach((angle) => candidates.push({ dx: Math.cos(angle) * radius, dy: Math.sin(angle) * radius, distance: radius }));
-      const chosen = candidates.find((candidate) => {
+      for (let radius = 6; radius <= limit; radius += 6) directions.forEach((angle) => candidates.push({ dx: Math.cos(angle) * radius, dy: Math.sin(angle) * radius, distance: radius }));
+      return candidates.find((candidate) => {
         const x = Math.max(54, Math.min(1066, record.anchor.x + candidate.dx));
         const y = Math.max(32, Math.min(688, record.anchor.y + candidate.dy));
-        return Math.hypot(x - record.anchor.x, y - record.anchor.y) <= maxDisplacement + .01 && preservesAxisSide(record.anchor, x, y) && !overlapsPlaced(x, y, placed);
+        return Math.hypot(x - record.anchor.x, y - record.anchor.y) <= limit + .01 && preservesAxisSide(record.anchor, x, y) && !overlapsPlaced(x, y, placed);
       });
-      if (!chosen) throw new Error(`${maxDisplacement}px以内で衝突を解決できませんでした: ${record.item.id}`);
+    };
+    records.forEach((record) => {
+      const chosen = pick(record, maxDisplacement) || pick(record, maxDisplacement * 2);
+      if (!chosen) throw new Error(`${maxDisplacement * 2}px以内で衝突を解決できませんでした: ${record.item.id}`);
       const x = Math.max(54, Math.min(1066, record.anchor.x + chosen.dx));
       const y = Math.max(32, Math.min(688, record.anchor.y + chosen.dy));
       placed.push({ item: record.item, anchorX: record.anchor.x, anchorY: record.anchor.y, x, y, displacement: Math.hypot(x - record.anchor.x, y - record.anchor.y) });
