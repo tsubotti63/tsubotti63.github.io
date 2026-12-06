@@ -196,12 +196,14 @@ function createJourneyRunning(root, data, api) {
     if (anchor.y > 388 && y <= 360) return false;
     return true;
   }
-  function collisionLayout(items, metric) {
-    const maxDisplacement = metric === 'cadence-stride' ? 66 : 48;
+  // 点を 1 つずつ、重ならない場所に置く。first に入った点は先に置く。決まりの幅（limit）で置けない点だけ、2 倍の幅まで広げて探す
+  function layoutInOrder(items, metric, limit, first) {
     const records = items.map((item) => ({ item, anchor: anchorFor(item), density: 0 }));
     records.forEach((record) => { record.density = records.filter((other) => other !== record && Math.abs(other.anchor.x - record.anchor.x) < 110 && Math.abs(other.anchor.y - record.anchor.y) < 62).length; });
     const pointRaceLayout = records.every((record) => record.item.domain === 'POINT_RACE');
     records.sort((a, b) => {
+      const firstOrder = Number(first.has(b.item.id)) - Number(first.has(a.item.id));
+      if (firstOrder) return firstOrder;
       const densityOrder = b.density - a.density;
       if (densityOrder) return densityOrder;
       if (pointRaceLayout) {
@@ -213,25 +215,38 @@ function createJourneyRunning(root, data, api) {
     });
     const directions = [0, Math.PI, -Math.PI / 2, Math.PI / 2, Math.PI / 4, -Math.PI / 4, 3 * Math.PI / 4, -3 * Math.PI / 4];
     const placed = [];
-    // 決まりの幅（maxDisplacement）の中で置ける点は、前と同じ場所に置く。置けない点だけ、2 倍の幅まで広げて探す
-    // （2026-12-06。12/5 のデータで POINT / RACE のペース × 平均距離に 29 足目が加わり、shoe-38 が 48px 以内に置けず地図ごと出なかった。広げた点は引き出し線が付く）
-    const pick = (record, limit) => {
+    const pick = (record, radiusLimit) => {
       const candidates = [{ dx: 0, dy: 0, distance: 0 }];
-      for (let radius = 6; radius <= limit; radius += 6) directions.forEach((angle) => candidates.push({ dx: Math.cos(angle) * radius, dy: Math.sin(angle) * radius, distance: radius }));
+      for (let radius = 6; radius <= radiusLimit; radius += 6) directions.forEach((angle) => candidates.push({ dx: Math.cos(angle) * radius, dy: Math.sin(angle) * radius, distance: radius }));
       return candidates.find((candidate) => {
         const x = Math.max(54, Math.min(1066, record.anchor.x + candidate.dx));
         const y = Math.max(32, Math.min(688, record.anchor.y + candidate.dy));
-        return Math.hypot(x - record.anchor.x, y - record.anchor.y) <= limit + .01 && preservesAxisSide(record.anchor, x, y) && !overlapsPlaced(x, y, placed);
+        return Math.hypot(x - record.anchor.x, y - record.anchor.y) <= radiusLimit + .01 && preservesAxisSide(record.anchor, x, y) && !overlapsPlaced(x, y, placed);
       });
     };
     records.forEach((record) => {
-      const chosen = pick(record, maxDisplacement) || pick(record, maxDisplacement * 2);
-      if (!chosen) throw new Error(`${maxDisplacement * 2}px以内で衝突を解決できませんでした: ${record.item.id}`);
+      const chosen = pick(record, limit) || pick(record, limit * 2);
+      if (!chosen) { const error = new Error(`${limit * 2}px以内で衝突を解決できませんでした: ${record.item.id}`); error.shoeId = record.item.id; throw error; }
       const x = Math.max(54, Math.min(1066, record.anchor.x + chosen.dx));
       const y = Math.max(32, Math.min(688, record.anchor.y + chosen.dy));
       placed.push({ item: record.item, anchorX: record.anchor.x, anchorY: record.anchor.y, x, y, displacement: Math.hypot(x - record.anchor.x, y - record.anchor.y) });
     });
     return placed.sort((a, b) => a.item.id.localeCompare(b.item.id));
+  }
+  // 決まりの幅で置けない点が出たら、その点を先に置いて並べ直す。置けない点が無い地図は、前と同じ並べ方・同じ場所になる
+  // （2026-12-06。12/5 のデータの POINT / RACE のペース × 平均距離で、On Cloudflash〔shoe-38〕が本当の位置から 78px 離れ、元の位置が札に隠れた。
+  //  先に置くと本当の位置に出て、代わりに Echo3 が 36px ずれ、全部が 48px に収まる。本人が見本 B を選んだ）
+  function collisionLayout(items, metric) {
+    const maxDisplacement = metric === 'cadence-stride' ? 66 : 48;
+    const beyond = (positions) => positions.filter((position) => position.displacement > maxDisplacement + .01);
+    let firstTry;
+    try { firstTry = layoutInOrder(items, metric, maxDisplacement, new Set()); }
+    catch (error) { if (!error.shoeId) throw error; return layoutInOrder(items, metric, maxDisplacement, new Set([error.shoeId])); }
+    const stuck = beyond(firstTry).map((position) => position.item.id);
+    if (!stuck.length) return firstTry;
+    let again;
+    try { again = layoutInOrder(items, metric, maxDisplacement, new Set(stuck)); } catch (error) { return firstTry; }
+    return beyond(again).length < stuck.length ? again : firstTry;
   }
   function tooltipFacts(item, mode) {
     if (mode.metric === 'cadence-stride') {
