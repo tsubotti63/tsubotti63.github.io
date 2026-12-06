@@ -3,14 +3,31 @@
   "assets": [
     "framework-XU8gKkFC.js",
     "image-DxprlA4e.js",
-    "index-C5VwUqbH.js",
+    "index-DH58VkB0.js",
     "index-vxdXanoC.css",
-    "layout-segment-context-g4gyN69C.js",
-    "link-xoH_KNog.js",
+    "layout-segment-context-B1pUIiso.js",
+    "link-BZQnsazb.js",
     "query-D2V9OaoK.js",
     "rolldown-runtime-S-ySWqyJ.js",
-    "router-CFc_iX38.js",
+    "router-DLcMsNA5.js",
     "script-Ct_QWB65.js"
   ],
-  "kept_from_previous": []
+  "kept_from_previous": [
+    {
+      "file": "index-C5VwUqbH.js",
+      "until": "2026-12-07T01:00:00.000Z"
+    },
+    {
+      "file": "layout-segment-context-g4gyN69C.js",
+      "until": "2026-12-07T01:00:00.000Z"
+    },
+    {
+      "file": "link-xoH_KNog.js",
+      "until": "2026-12-07T01:00:00.000Z"
+    },
+    {
+      "file": "router-CFc_iX38.js",
+      "until": "2026-12-07T01:00:00.000Z"
+    }
+  ]
 }
