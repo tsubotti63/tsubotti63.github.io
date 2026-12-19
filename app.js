@@ -381,7 +381,8 @@ function createJourneyRunning(root, data, api) {
     const marker = markerFor(id);
     tooltipSwitchTimer = setTimeout(() => {
       tooltipSwitchTimer = null;
-      if (marker?.matches(':hover')) showTooltip(id,false);
+      // 2026-12-19 全体監査の報告_198 の知っておく 1：待ちの間にスマホの幅（下の選んだ靴の欄が出る幅）へ変わったら出さない（点はリンクの印のまま）
+      if (marker?.matches(':hover') && !mobileMapSelectionVisible()) showTooltip(id,false);
     }, 90);
   }
   function suppressTooltipReopen() {
@@ -814,9 +815,16 @@ function createJourneyRunning(root, data, api) {
       internalParent:Boolean(candidate?.internalParent),
     });
   }
+  // 2026-12-19 iPhone の Safari は history.pushState・replaceState を 30 秒に 100 回までにしていて、超えると SecurityError を出す。
+  // 前は画面を送るたび・地図を動かすたびに 1 コマごとに位置を書き換えていたので（2 秒で約 120 回）、上限を超えたあと 30 秒ほど、
+  // リンクを押しても切り替えが止まった（本人 12/19「押しても次に進まず、何回か押したら進む」「しばらく見たあとも」→「A 作る」）。
+  // 位置の書き換えは、失敗しても先へ進める（書けなかったときは、その回の位置の保存だけを飛ばす）
+  function replaceHistorySafely(state, url) {
+    try { history.replaceState(state, '', url); return true; } catch { return false; }
+  }
   function saveCurrent(focusKeyValue, viewportSnapshot = null) {
     if (!currentRoute) return;
-    if (stateSaveFrame) cancelAnimationFrame(stateSaveFrame);
+    if (stateSaveFrame) clearTimeout(stateSaveFrame);
     stateSaveFrame = 0;
     const prior = currentIdentityRecord(history.state?.tdh,currentRoute);
     const record = {
@@ -826,11 +834,13 @@ function createJourneyRunning(root, data, api) {
       mapScroll:Number.isFinite(viewportSnapshot?.mapScroll) ? viewportSnapshot.mapScroll : currentMapScroll(),
     };
     if (focusKeyValue !== undefined) record.focusKey = focusKeyValue;
-    history.replaceState({...history.state,tdh:record},'',href(currentRoute));
+    replaceHistorySafely({...history.state,tdh:record},href(currentRoute));
   }
   function queueCurrentSave() {
-    if (!currentRoute || stateSaveFrame) return;
-    stateSaveFrame = requestAnimationFrame(() => { stateSaveFrame = 0; saveCurrent(); });
+    if (!currentRoute) return;
+    // 送るのが止まってから 250ms 後に 1 回だけ書く（前は 1 コマごと。動かしている間は書かない）
+    if (stateSaveFrame) clearTimeout(stateSaveFrame);
+    stateSaveFrame = setTimeout(() => { stateSaveFrame = 0; saveCurrent(); }, 250);
   }
   function selectorForFocus(key) {
     if (!key) return null;
@@ -917,11 +927,21 @@ function createJourneyRunning(root, data, api) {
     const replace = Boolean(options.replace);
     const inheritedParent = Boolean(history.state?.tdh?.internalParent);
     if (!replace) saveCurrent(options.returnFocus,options.returnSnapshot);
+    const routeBefore = currentRoute;
     currentRoute = {...next};
     const mapScroll = Object.hasOwn(options,'mapScroll') ? options.mapScroll : next.page === 'map' && !samePage ? null : options.keepScroll || samePage ? currentMapScroll() : 0;
     const record = historyRecord(currentRoute,{scrollY:options.keepScroll || samePage ? window.scrollY : 0,mapScroll,focusKey:options.focusKey ?? (samePage ? null : 'heading'),internalParent:replace ? inheritedParent : true});
-    if (replace) history.replaceState({...history.state,tdh:record},'',href(currentRoute));
-    else history.pushState({...history.state,tdh:record},'',href(currentRoute));
+    try {
+      if (replace) history.replaceState({...history.state,tdh:record},'',href(currentRoute));
+      else history.pushState({...history.state,tdh:record},'',href(currentRoute));
+    } catch {
+      // 履歴を書き換えられないとき（Safari の上限など）は、ふつうのページの読み込みで同じ住所へ移る（押せば必ず進む）。
+      // 読み込む前に currentRoute を元に戻す（離れるときの保存〔pagehide の saveCurrent〕が、前のページの履歴を次のページの住所で上書きしないように。全体監査の報告_200 のすすめ 2）
+      const target = href(currentRoute);
+      currentRoute = routeBefore;
+      location.assign(target);
+      return;
+    }
     render();
     restore(record,options.focusKey,options.revealFocus);
   }
@@ -956,7 +976,7 @@ function createJourneyRunning(root, data, api) {
     replaceRoute(next) {
       currentRoute = {...next};
       const prior = history.state?.tdh || historyRecord(currentRoute);
-      history.replaceState({...history.state,tdh:{...prior,route:{...currentRoute}}},'',href(currentRoute));
+      replaceHistorySafely({...history.state,tdh:{...prior,route:{...currentRoute}}},href(currentRoute));
     },
     navigate(next,options={}) { if (typeof next === 'string') next={page:next}; transition(next,options); },
     stateChange(next,options={}) { transition(next,{...options,keepScroll:true}); },
@@ -1106,10 +1126,10 @@ function createJourneyRunning(root, data, api) {
   function normalizeLegacyHashEntry() {
     const parsed = routeFromLocation();
     if (!parsed.legacy) return false;
-    if (stateSaveFrame) { cancelAnimationFrame(stateSaveFrame); stateSaveFrame = 0; }
+    if (stateSaveFrame) { clearTimeout(stateSaveFrame); stateSaveFrame = 0; }
     const focusKey = parsed.route.section ? `section:${parsed.route.section}` : 'heading';
     const record = historyRecord(parsed.route,{scrollY:0,mapScroll:parsed.route.page === 'map' ? null : 0,focusKey,internalParent:true});
-    history.replaceState({...history.state,tdh:record},'',href(parsed.route));
+    replaceHistorySafely({...history.state,tdh:record},href(parsed.route));
     closeMenu(false);
     currentRoute = record.route; render(); restore(record,focusKey,true);
     return true;
@@ -1118,10 +1138,10 @@ function createJourneyRunning(root, data, api) {
     const candidateState = event.detail;
     const candidateRecord = candidateState?.tdh;
     if (normalizeLegacyHashEntry()) return;
-    if (stateSaveFrame) { cancelAnimationFrame(stateSaveFrame); stateSaveFrame = 0; }
+    if (stateSaveFrame) { clearTimeout(stateSaveFrame); stateSaveFrame = 0; }
     const parsed = routeFromLocation().route;
     const record = currentIdentityRecord(candidateRecord,parsed);
-    if (candidateRecord?.navigationIdentity !== navigationIdentity) history.replaceState({...candidateState,tdh:record},'',href(record.route));
+    if (candidateRecord?.navigationIdentity !== navigationIdentity) replaceHistorySafely({...candidateState,tdh:record},href(record.route));
     closeMenu(false);
     currentRoute = record.route || parsed; render(); restore(record);
   };
@@ -1134,7 +1154,7 @@ function createJourneyRunning(root, data, api) {
   const initialRecord = previousInitialRecord
     ? {...currentIdentityRecord(previousInitialRecord,currentRoute),route:{...currentRoute}}
     : historyRecord(currentRoute,{scrollY:window.scrollY,mapScroll:currentRoute.page === 'map' ? null : 0,internalParent:false});
-  history.replaceState({...history.state,tdh:initialRecord},'',href(currentRoute));
+  replaceHistorySafely({...history.state,tdh:initialRecord},href(currentRoute));
   render();
   restore(initialRecord,initial.route.section ? `section:${initial.route.section}` : undefined);
   addEventListener('scroll',queueCurrentSave,{passive:true});
