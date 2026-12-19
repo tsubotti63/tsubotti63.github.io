@@ -1,10 +1,10 @@
 {
-  "source_commit": "f3e59db576048d2ad486c0c541e55bdad522a151",
+  "source_commit": "f98289295943d959a65b03e63df47f62c237bd85",
   "assets": [
     "framework-XU8gKkFC.js",
     "image-DxprlA4e.js",
     "index-DH58VkB0.js",
-    "index-xKLeXFX7.css",
+    "index-MP11JfIF.css",
     "layout-segment-context-B1pUIiso.js",
     "link-BZQnsazb.js",
     "query-D2V9OaoK.js",
@@ -12,5 +12,10 @@
     "router-DLcMsNA5.js",
     "script-Ct_QWB65.js"
   ],
-  "kept_from_previous": []
+  "kept_from_previous": [
+    {
+      "file": "index-xKLeXFX7.css",
+      "until": "2026-12-20T15:00:00.000Z"
+    }
+  ]
 }
