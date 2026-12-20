@@ -1,9 +1,9 @@
 {
-  "source_commit": "9a8697c6ca68986336a753bb206eb561684b4d70",
+  "source_commit": "bf1b866b0db6935913d4a74901d5740355335c71",
   "assets": [
     "framework-XU8gKkFC.js",
     "image-DxprlA4e.js",
-    "index-BOibBeCk.css",
+    "index-CY4wokA6.css",
     "index-DH58VkB0.js",
     "layout-segment-context-B1pUIiso.js",
     "link-BZQnsazb.js",
@@ -13,6 +13,10 @@
     "script-Ct_QWB65.js"
   ],
   "kept_from_previous": [
+    {
+      "file": "index-BOibBeCk.css",
+      "until": "2026-12-21T05:00:00.000Z"
+    },
     {
       "file": "index-MP11JfIF.css",
       "until": "2026-12-21T03:00:00.000Z"

@@ -77,7 +77,7 @@ function createJourneyRunning(root, data, api) {
   function routeLink(page, text, shoeId, className = 'nj-running-link') {
     const target = {page,usage:Array.from(state.usage),sort:state.sort};
     if (shoeId) target.shoeId = shoeId;
-    if (page === 'map') { target.mode = state.mode; target.selected = state.selected; }
+    if (page === 'map') { target.mode = state.mode; target.mapShoe = state.route.mapShoe; }
     // 靴の詳細から前後の靴へ移るときは、来た場所（マップか一覧か）を引き継ぐ（2026-10-24）
     if (page === 'shoe') { target.from = state.route.page === 'map' || state.route.page === 'shoe' && state.route.from === 'map' ? 'map' : 'gallery'; target.mode = state.mode; }
     const current = className.split(/\s+/).includes('nj-current-tab') ? ' aria-current="page"' : '';
@@ -108,8 +108,9 @@ function createJourneyRunning(root, data, api) {
     const link = (item, label, cls) => item ? routeLink('shoe', `<small>${label}</small><span>${esc(item.name)}</span>`, item.id, `nj-shoe-neighbor ${cls}`) : '<span class="nj-shoe-neighbor-empty" aria-hidden="true"></span>';
     return `<nav class="nj-shoe-neighbors" aria-label="前後の靴">${link(newer, '← ひとつ新しい靴', 'nj-shoe-neighbor-newer')}${link(older, 'ひとつ古い靴 →', 'nj-shoe-neighbor-older')}</nav>`;
   }
+  // ページの終わりは、同じ世界のもう 1 つ（Running Notes）と別の世界（Development）の 2 枚（2026-12-20 動線 C）
   function crossDiscovery() {
-    return `<aside class="nj-cross-link" aria-labelledby="nj-running-next-world"><a href="/development" data-nj-route="development" aria-labelledby="nj-running-next-world"><span>NEXT WORLD</span><h2 id="nj-running-next-world">Developmentも見る</h2><p>Shoes Museumの背景にある、Garminデータの整え方とAI協働の記録をたどれます。</p></a></aside>`;
+    return `<div class="nj-next-pair"><aside class="nj-cross-link" aria-labelledby="nj-running-also-notes"><a href="/running/notes" data-nj-route="notes" aria-labelledby="nj-running-also-notes"><span>ALSO IN RUNNING</span><h2 id="nj-running-also-notes">Running Notesも見る</h2><p>靴を履いて走った日々を、サブ3への挑戦をnoteに書いた記事でたどれます。</p></a></aside><aside class="nj-cross-link" aria-labelledby="nj-running-next-world"><a href="/development" data-nj-route="development" aria-labelledby="nj-running-next-world"><span>NEXT WORLD</span><h2 id="nj-running-next-world">Developmentも見る</h2><p>Shoes Museumの背景にある、Garminデータの整え方とAI協働の記録をたどれます。</p></a></aside></div>`;
   }
   function compareNullable(a, b, direction) {
     const av = Number.isFinite(a) ? a : null;
@@ -172,6 +173,15 @@ function createJourneyRunning(root, data, api) {
     if (usage.trail && usage.trail.tagged) entries.push(`<li><strong>トレイル</strong> — ${esc(usage.trail.activityCount)}回 / ${esc(number(usage.trail.totalDistanceKm))} km</li>`);
     return entries.length ? `<section class="nj-record-section"><h2>レース・自己ベスト・ロング走・トレイル</h2><ul class="nj-context-list">${entries.join('')}</ul></section>` : '';
   }
+  function mapRouteForShoe(mode, shoeId) {
+    return {page:'map',mode:mode.id,mapShoe:shoeId,usage:Array.from(state.usage),sort:state.sort};
+  }
+  function shoeMapLinks(shoe) {
+    const available = maps.filter((mode) => mode.metric === 'pace-distance' && ['jog','point-race'].includes(mode.domain) && mode.items.some((item) => item.id === shoe.id));
+    if (!available.length) return '';
+    const links = available.map((mode) => `<a href="${esc(api.href(mapRouteForShoe(mode,shoe.id)))}" data-nj-to="map" data-nj-map-mode="${esc(mode.id)}" data-nj-map-selected="${esc(shoe.id)}">${mode.domain === 'jog' ? 'JOG' : 'POINT / RACE'} のマップ</a>`);
+    return `<div class="nj-detail-map-links"><p>マップで位置を見る</p><div>${links.join('')}</div></div>`;
+  }
   function renderShoe(route) {
     const shoe = shoeById.get(route.shoeId);
     if (!shoe) { mount.innerHTML = `<section class="nj-running-page">${heading('シューズが見つかりません')}<p>指定されたシューズが見つかりません。 ${routeLink('gallery', '一覧へ戻る')}</p></section>`; return; }
@@ -181,7 +191,7 @@ function createJourneyRunning(root, data, api) {
     const originMode = maps.find((mode) => mode.id === route.mode);
     const returnLabel = route.from === 'map' && originMode ? `← ${originMode.domain === 'jog' ? 'JOG' : 'POINT / RACE'}の${originMode.metric === 'cadence-stride' ? 'ピッチ × ストライド' : 'ペース × 平均距離'}マップへ戻る` : '← 一覧へ戻る';
     const returnText = route.from === 'map' && originMode ? `<span class="nj-back-full">${esc(returnLabel)}</span><span class="nj-back-short" aria-hidden="true">← マップへ戻る</span>` : esc(returnLabel);
-    mount.innerHTML = `<article class="nj-running-page nj-detail-page"><button type="button" class="nj-detail-back${route.from === 'map' && originMode ? ' nj-detail-back-map' : ''}" data-nj-back aria-label="${esc(returnLabel)}" title="${esc(returnLabel)}">${returnText}</button>${heading(shoe.name)}<div class="nj-running-book nj-detail-book"><div class="nj-running-rings" aria-hidden="true"></div><section class="nj-detail-identity"><figure class="nj-detail-photo-sheet">${photo(shoe, 'nj-detail-photo', false, 'detail')}<figcaption class="nj-visually-hidden">${esc(shoe.name)}の写真</figcaption></figure><div class="nj-detail-summary"><h2>用途と基本情報</h2>${tags(shoe)}<dl class="nj-identity-facts">${fact('開始日', dateLabel(shoe.startDate))}${fact('最終使用日', dateLabel(shoe.lastDate))}${fact('総距離', kmLabel(shoe.totalKm, ' km'))}${fact('総走行時間', hoursLabel(shoe.totalDurationSeconds))}${fact('ラン回数', countLabel(shoe.runCount))}${fact('全RUNNING平均ペース', paceLabel(shoe.paceAllSeconds))}${fact('平均距離', kmLabel(shoe.avgKm, ' km/回'))}</dl></div></section>${pending || !impression ? '' : `<section class="nj-record-section"><h2>履いた感想</h2><p class="nj-source-paragraph">${esc(impression)}</p><p class="nj-record-disclaimer">${esc(copy.impressionDisclaimer)}</p></section>`}<section class="nj-record-section"><h2>実走データの傾向</h2>${profileMarkup(shoe)}<p class="nj-record-disclaimer">${esc(copy.profileDisclaimer)}</p></section><section class="nj-record-section"><h2>実走指標</h2><dl class="nj-detail-metric-grid">${fact('ピッチ（ケイデンス）', kmLabel(extra.cadence, ' strides/min'))}${fact('ストライド', kmLabel(extra.stride, ' cm'))}${fact('接地時間', kmLabel(extra.gct, ' ms'))}${hasPointPace(shoe) ? fact('POINT / RACE 実効ペース', shoe.pacePoint) : ''}</dl>${hasPointPace(shoe) ? `<p class="nj-pace-method-note">${esc(shoe.pacePointNote || '')}</p>` : ''}</section>${usageMarkup(shoe)}${contextMarkup(shoe)}<section class="nj-record-section"><h2>このページのデータについて</h2><p class="nj-source-paragraph">${esc(copy.detailAbout)}</p></section></div>${neighborNav(shoe)}${crossDiscovery()}</article>`;
+    mount.innerHTML = `<article class="nj-running-page nj-detail-page"><button type="button" class="nj-detail-back${route.from === 'map' && originMode ? ' nj-detail-back-map' : ''}" data-nj-back aria-label="${esc(returnLabel)}" title="${esc(returnLabel)}">${returnText}</button>${heading(shoe.name)}<div class="nj-running-book nj-detail-book"><div class="nj-running-rings" aria-hidden="true"></div><section class="nj-detail-identity"><figure class="nj-detail-photo-sheet">${photo(shoe, 'nj-detail-photo', false, 'detail')}<figcaption class="nj-visually-hidden">${esc(shoe.name)}の写真</figcaption></figure><div class="nj-detail-summary"><h2>用途と基本情報</h2>${tags(shoe)}${shoeMapLinks(shoe)}<dl class="nj-identity-facts">${fact('開始日', dateLabel(shoe.startDate))}${fact('最終使用日', dateLabel(shoe.lastDate))}${fact('総距離', kmLabel(shoe.totalKm, ' km'))}${fact('総走行時間', hoursLabel(shoe.totalDurationSeconds))}${fact('ラン回数', countLabel(shoe.runCount))}${fact('全RUNNING平均ペース', paceLabel(shoe.paceAllSeconds))}${fact('平均距離', kmLabel(shoe.avgKm, ' km/回'))}</dl></div></section>${pending || !impression ? '' : `<section class="nj-record-section"><h2>履いた感想</h2><p class="nj-source-paragraph">${esc(impression)}</p><p class="nj-record-disclaimer">${esc(copy.impressionDisclaimer)}</p></section>`}<section class="nj-record-section"><h2>実走データの傾向</h2>${profileMarkup(shoe)}<p class="nj-record-disclaimer">${esc(copy.profileDisclaimer)}</p></section><section class="nj-record-section"><h2>実走指標</h2><dl class="nj-detail-metric-grid">${fact('ピッチ（ケイデンス）', kmLabel(extra.cadence, ' strides/min'))}${fact('ストライド', kmLabel(extra.stride, ' cm'))}${fact('接地時間', kmLabel(extra.gct, ' ms'))}${hasPointPace(shoe) ? fact('POINT / RACE 実効ペース', shoe.pacePoint) : ''}</dl>${hasPointPace(shoe) ? `<p class="nj-pace-method-note">${esc(shoe.pacePointNote || '')}</p>` : ''}</section>${usageMarkup(shoe)}${contextMarkup(shoe)}<section class="nj-record-section"><h2>このページのデータについて</h2><p class="nj-source-paragraph">${esc(copy.detailAbout)}</p></section></div>${neighborNav(shoe)}${crossDiscovery()}</article>`;
   }
   function mapMode() { return maps.find((mode) => mode.id === state.mode) || maps[0]; }
   function normalizeMapItem(item, mode) {
@@ -320,9 +330,14 @@ function createJourneyRunning(root, data, api) {
   function syncMapMarkerSemantics() {
     const mobile = mobileMapSelectionVisible();
     mount.querySelectorAll('[data-nj-map-shoe]').forEach((marker) => {
+      if (marker.dataset.njMapShoe === state.selected) marker.setAttribute('aria-current','true');
+      else marker.removeAttribute('aria-current');
       if (mobile) { marker.setAttribute('role', 'link'); marker.removeAttribute('aria-controls'); marker.removeAttribute('aria-expanded'); }
       else { marker.removeAttribute('role'); marker.setAttribute('aria-controls', 'nj-map-tooltip'); marker.setAttribute('aria-expanded', String(state.tooltipId === marker.dataset.njMapShoe)); }
     });
+  }
+  function mapSelectionFromRoute(route, mode) {
+    return mode?.metric === 'pace-distance' && mode.items.some((item) => item.id === route.mapShoe) ? route.mapShoe : null;
   }
   function renderMap(route) {
     responsiveMapFocus = null;
@@ -332,6 +347,8 @@ function createJourneyRunning(root, data, api) {
     state.mode = mode.id;
     state.selected = null;
     state.route = { page: 'map', mode: state.mode, usage:Array.from(state.usage), sort:state.sort };
+    state.selected = mapSelectionFromRoute(route,mode);
+    if (state.selected) state.route.mapShoe = state.selected;
     state.tooltipId = null;
     state.pinned = false;
     state.detailReturnScroll = null;
@@ -380,8 +397,19 @@ function createJourneyRunning(root, data, api) {
     suppressTooltipReopen();
   }
   function markerFor(id) { return Array.from(mount.querySelectorAll('[data-nj-map-shoe]')).find((marker) => marker.dataset.njMapShoe === id); }
+  // 履歴の位置復元が終わったあと、明示的な靴だけを選ぶ。通常の地図では呼ばない。
+  function restoreMapSelection(reveal) {
+    if (state.route.page !== 'map' || !state.selected || mount.hidden) return;
+    const marker = markerFor(state.selected);
+    if (!marker) return;
+    if (reveal) marker.scrollIntoView({block:'center',inline:'center',behavior:'instant'});
+    // 吹き出しは、靴のページから来たとき（地図の位置が決まっていないとき）だけ出す。戻ってきたときは青い枠だけ（2026-12-20 報告_205 追記 1 の 4）
+    if (reveal && !mobileMapSelectionVisible()) showTooltip(state.selected,true);
+  }
   function cancelTooltipHide() { if (tooltipHideTimer) clearTimeout(tooltipHideTimer); tooltipHideTimer = null; }
   function cancelTooltipSwitch() { if (tooltipSwitchTimer) clearTimeout(tooltipSwitchTimer); tooltipSwitchTimer = null; }
+  // 靴のページから開いたときの吹き出し（選んだ靴を留めた形）は、ほかの点に乗せる・フォーカスが移ると、その点の吹き出しに替わる（留めるのは開いた直後に消えないため）。2026-12-20 全体監査の報告_205 の知っておく 1
+  function tooltipOpenFor(id) { return !state.pinned || (Boolean(state.selected) && state.tooltipId === state.selected && id !== state.selected); }
   function requestTooltip(id) {
     if (!state.tooltipId || state.tooltipId === id) { cancelTooltipSwitch(); showTooltip(id,false); return; }
     cancelTooltipSwitch();
@@ -405,10 +433,12 @@ function createJourneyRunning(root, data, api) {
     const tooltip = mount.querySelector('.nj-map-tooltip');
     if (tooltip) tooltip.hidden = true;
     state.tooltipId = null; state.pinned = false;
-    mount.querySelectorAll('[data-nj-map-shoe]').forEach((marker) => { marker.setAttribute('aria-expanded','false'); marker.removeAttribute('aria-pressed'); marker.removeAttribute('aria-current'); marker.dataset.tooltipActive = 'false'; });
+    mount.querySelectorAll('[data-nj-map-shoe]').forEach((marker) => { marker.setAttribute('aria-expanded','false'); marker.removeAttribute('aria-pressed'); marker.dataset.tooltipActive = 'false'; });
     syncMapMarkerSemantics();
   }
   function closeTooltip() {
+    // 選んだ靴の吹き出しを閉じるときだけ、選びも外す。ほかの靴の吹き出しは、その吹き出しだけを閉じる（2026-12-20 報告_205 追記 1 の 2）
+    if (state.selected && state.tooltipId === state.selected) { clearMapSelection(); return; }
     const id = state.tooltipId;
     suppressTooltipReopen();
     hideTooltip();
@@ -421,7 +451,7 @@ function createJourneyRunning(root, data, api) {
   }
   function clearMapSelection() {
     const id = state.selected;
-    api.stateChange({page:'map',mode:state.mode,usage:Array.from(state.usage),sort:state.sort},{focusKey:id?`marker:${id}`:'heading',returnFocus:id?`marker:${id}`:'heading'});
+    api.stateChange({page:'map',mode:state.mode,usage:Array.from(state.usage),sort:state.sort},{replace:true,focusKey:id?`marker:${id}`:'heading',returnFocus:id?`marker:${id}`:'heading'});
   }
   function showTooltip(id, pinned = false) {
     const mode = mapMode();
@@ -432,7 +462,8 @@ function createJourneyRunning(root, data, api) {
     cancelTooltipHide();cancelTooltipSwitch(); state.tooltipId = id; state.pinned = pinned;
     tooltip.hidden = false;
     tooltip.innerHTML = mapCardMarkup(shoeById.get(id),item,mode,'nj-map-tooltip-title','data-nj-close-tooltip');
-    mount.querySelectorAll('[data-nj-map-shoe]').forEach((candidate) => { const active = candidate.dataset.njMapShoe === id; candidate.removeAttribute('aria-pressed'); candidate.removeAttribute('aria-current'); candidate.setAttribute('aria-expanded', String(active)); candidate.dataset.tooltipActive = String(active); });
+    mount.querySelectorAll('[data-nj-map-shoe]').forEach((candidate) => { const active = candidate.dataset.njMapShoe === id; candidate.removeAttribute('aria-pressed'); candidate.dataset.tooltipActive = String(active); });
+    syncMapMarkerSemantics();
     positionTooltip(marker);
   }
   function rectsOverlap(a,b) { return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top; }
@@ -507,10 +538,16 @@ function createJourneyRunning(root, data, api) {
       const tooltipSurface=event.target.closest('.nj-map-tooltip');
       if(tooltipSurface&&mount.contains(tooltipSurface)&&state.tooltipId&&!event.target.closest('a,button')){event.preventDefault();event.stopPropagation();openMapShoeDetail(state.tooltipId);return;}
       const target=event.target.closest('a[data-nj-to],button[data-nj-map-shoe],button[data-nj-domain],button[data-nj-metric],button[data-nj-remove-usage],button[data-nj-reset],button[data-nj-back],button[data-nj-top],button[data-nj-close-tooltip],button[data-nj-clear-map-selection]');
-      if(!target||!mount.contains(target)){if(event.target.closest('.nj-map-field')&&!event.target.closest('.nj-map-tooltip')){suppressTooltipReopen();hideTooltip();}return;}
+      if(!target||!mount.contains(target)){if(event.target.closest('.nj-map-field')&&!event.target.closest('.nj-map-tooltip')){if(state.selected)clearMapSelection();else{suppressTooltipReopen();hideTooltip();}}return;}
       if(target.matches('a[data-nj-to]')&&(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey))return;
       event.preventDefault();event.stopPropagation();
-      if(target.dataset.njTo){const route={page:target.dataset.njTo,usage:Array.from(state.usage),sort:state.sort};if(target.dataset.njShoe)route.shoeId=target.dataset.njShoe;if(route.page==='map'){route.mode=state.mode;route.selected=state.selected;}if(route.page==='shoe'){route.from=state.route.page==='map'||state.route.page==='shoe'&&state.route.from==='map'?'map':'gallery';route.mode=state.mode;}const id=target.dataset.njShoe;const mapReturnFocus=target.classList.contains('nj-map-mobile-detail')?`mobile-map:${id}`:`marker:${id}`;const returnFocus=id?(route.from==='map'?mapReturnFocus:`card:${id}`):route.page==='map'||route.page==='gallery'?`running-to:${route.page}`:undefined;const returnSnapshot=route.page==='shoe'&&state.route.page==='map'?state.detailReturnScroll:null;if(route.page==='shoe'&&state.route.page==='map'){cancelDetailReturnScrollCapture();hideTooltip();}api.navigate(route,{replace:target.classList.contains('nj-shoe-neighbor'),returnFocus,returnSnapshot,focusKey:'heading'});}
+      if (target.dataset.njMapMode && target.dataset.njMapSelected) {
+        const mode = maps.find((candidate) => candidate.id === target.dataset.njMapMode);
+        const id = target.dataset.njMapSelected;
+        if (mode && mapSelectionFromRoute({mapShoe:id},mode)) api.navigate(mapRouteForShoe(mode,id),{returnFocus:`detail-map:${mode.id}`,focusKey:`marker:${id}`,mapScroll:null,revealFocus:true});
+        return;
+      }
+      if(target.dataset.njTo){const route={page:target.dataset.njTo,usage:Array.from(state.usage),sort:state.sort};if(target.dataset.njShoe)route.shoeId=target.dataset.njShoe;if(route.page==='map'){route.mode=state.mode;route.mapShoe=state.route.mapShoe;}if(route.page==='shoe'){route.from=state.route.page==='map'||state.route.page==='shoe'&&state.route.from==='map'?'map':'gallery';route.mode=state.mode;}const id=target.dataset.njShoe;const mapReturnFocus=target.classList.contains('nj-map-mobile-detail')?`mobile-map:${id}`:`marker:${id}`;const returnFocus=id?(route.from==='map'?mapReturnFocus:`card:${id}`):route.page==='map'||route.page==='gallery'?`running-to:${route.page}`:undefined;const returnSnapshot=route.page==='shoe'&&state.route.page==='map'?state.detailReturnScroll:null;if(route.page==='shoe'&&state.route.page==='map'){cancelDetailReturnScrollCapture();hideTooltip();}api.navigate(route,{replace:target.classList.contains('nj-shoe-neighbor'),returnFocus,returnSnapshot,focusKey:'heading'});}
       else if(target.hasAttribute('data-nj-top')){window.scrollTo({top:0,behavior:'smooth'});}
       else if(target.hasAttribute('data-nj-back')){if(api.back)api.back('detail-back');else api.navigate({page:'gallery'});}
       else if(target.hasAttribute('data-nj-close-tooltip'))closeTooltip();
@@ -530,10 +567,10 @@ function createJourneyRunning(root, data, api) {
       if(event.target.matches('[data-nj-sort]')){api.stateChange({page:'gallery',usage:Array.from(state.usage),sort:event.target.value},{focusKey:'sort',returnFocus:'sort'});}
       else if(event.target.matches('input[data-nj-usage]')){const tag=event.target.dataset.njUsage;const usage=new Set(state.usage);if(event.target.checked)usage.add(tag);else usage.delete(tag);api.stateChange({page:'gallery',usage:Array.from(usage),sort:state.sort},{focusKey:`usage:${tag}`,returnFocus:`usage:${tag}`});}
     });
-    mount.addEventListener('pointerover',(event)=>{const marker=event.target.closest('[data-nj-map-shoe]');if(marker&&!state.pinned&&!suppressAutomaticTooltip&&!suppressRestoredTooltip&&!mobileMapSelectionVisible()&&event.pointerType!=='touch')requestTooltip(marker.dataset.njMapShoe);if(event.target.closest('.nj-map-tooltip')){cancelTooltipSwitch();cancelTooltipHide();}});
-    mount.addEventListener('pointermove',(event)=>{if(!suppressRestoredTooltip||event.pointerType==='touch'||(!event.movementX&&!event.movementY))return;suppressRestoredTooltip=false;const marker=event.target.closest('[data-nj-map-shoe]');if(marker&&!state.pinned&&!mobileMapSelectionVisible())showTooltip(marker.dataset.njMapShoe,false);});
+    mount.addEventListener('pointerover',(event)=>{const marker=event.target.closest('[data-nj-map-shoe]');if(marker&&tooltipOpenFor(marker.dataset.njMapShoe)&&!suppressAutomaticTooltip&&!suppressRestoredTooltip&&!mobileMapSelectionVisible()&&event.pointerType!=='touch')requestTooltip(marker.dataset.njMapShoe);if(event.target.closest('.nj-map-tooltip')){cancelTooltipSwitch();cancelTooltipHide();}});
+    mount.addEventListener('pointermove',(event)=>{if(!suppressRestoredTooltip||event.pointerType==='touch'||(!event.movementX&&!event.movementY))return;suppressRestoredTooltip=false;const marker=event.target.closest('[data-nj-map-shoe]');if(marker&&tooltipOpenFor(marker.dataset.njMapShoe)&&!mobileMapSelectionVisible())showTooltip(marker.dataset.njMapShoe,false);});
     mount.addEventListener('pointerout',(event)=>{if(state.pinned)return;const related=event.relatedTarget;if(related&&related.closest&&related.closest('[data-nj-map-shoe],.nj-map-tooltip'))return;if(event.target.closest('[data-nj-map-shoe],.nj-map-tooltip'))scheduleTooltipHide();});
-    mount.addEventListener('focusin',(event)=>{const marker=event.target.closest('[data-nj-map-shoe]');const mobileControl=event.target.closest('.nj-map-mobile-selection')?event.target.closest('[data-nj-shoe],button'):null;if(marker&&marker.dataset.njRestoreFocus==='true')suppressRestoredTooltip=true;else if(marker)suppressRestoredTooltip=false;if(marker)responsiveMapFocus={kind:'marker',id:marker.dataset.njMapShoe};else if(mobileControl)responsiveMapFocus={kind:'mobile',id:mobileControl.dataset.njShoe||state.selected};else responsiveMapFocus=null;if(marker&&!state.pinned&&!suppressTooltipFocus&&!suppressAutomaticTooltip&&!suppressRestoredTooltip&&!mobileMapSelectionVisible()&&marker.dataset.njRestoreFocus!=='true')showTooltip(marker.dataset.njMapShoe,false);});
+    mount.addEventListener('focusin',(event)=>{const marker=event.target.closest('[data-nj-map-shoe]');const mobileControl=event.target.closest('.nj-map-mobile-selection')?event.target.closest('[data-nj-shoe],button'):null;if(marker&&marker.dataset.njRestoreFocus==='true')suppressRestoredTooltip=true;else if(marker)suppressRestoredTooltip=false;if(marker)responsiveMapFocus={kind:'marker',id:marker.dataset.njMapShoe};else if(mobileControl)responsiveMapFocus={kind:'mobile',id:mobileControl.dataset.njShoe||state.selected};else responsiveMapFocus=null;if(marker&&tooltipOpenFor(marker.dataset.njMapShoe)&&!suppressTooltipFocus&&!suppressAutomaticTooltip&&!suppressRestoredTooltip&&!mobileMapSelectionVisible()&&marker.dataset.njRestoreFocus!=='true')showTooltip(marker.dataset.njMapShoe,false);});
     mount.addEventListener('focusout',()=>{requestAnimationFrame(()=>{if(!state.pinned&&!mount.querySelector('[data-nj-map-shoe]:focus,.nj-map-tooltip :focus'))hideTooltip();});});
     mount.addEventListener('keydown',(event)=>{
       suppressRestoredTooltip=false;
@@ -545,9 +582,9 @@ function createJourneyRunning(root, data, api) {
     });
   }
   addEventListener('keydown',(event)=>{
-    if(state.route.page!=='map'||event.key!=='Escape'||event.defaultPrevented)return;
+    if(state.route.page!=='map'||event.key!=='Escape'||event.defaultPrevented||mount.hidden)return;
     if(state.tooltipId){event.preventDefault();closeTooltip();}
-    else if(mobileMapSelectionVisible()&&state.selected){event.preventDefault();clearMapSelection();}
+    else if(state.selected){event.preventDefault();clearMapSelection();}
   });
   addEventListener('scroll',scheduleDetailReturnScrollCapture,{passive:true});
   // 2026-12-03 見直し（見本 1）：スマホの「↑ 上へ」は 1 画面ほど（画面の高さの 9 割）下へ動いてから出す。出し入れは CSS の [data-nj-shown]
@@ -557,7 +594,7 @@ function createJourneyRunning(root, data, api) {
   addEventListener('resize',()=>{
     cancelAnimationFrame(mapResizeFrame);
     mapResizeFrame=requestAnimationFrame(()=>{
-      if(state.route.page!=='map')return;
+      if(state.route.page!=='map'||mount.hidden)return;
       const wasMobile=mapSelectionWasMobile;
       const mobileVisible=mobileMapSelectionVisible();
       mapSelectionWasMobile=mobileVisible;
@@ -577,6 +614,7 @@ function createJourneyRunning(root, data, api) {
         suppressTooltipReopen();
         focusVisible(markerFor(id));
       }
+      if (wasMobile && !mobileVisible && state.selected) restoreMapSelection(false);
     });
   },{passive:true});
   addEventListener('focusin',(event)=>{
@@ -584,7 +622,7 @@ function createJourneyRunning(root, data, api) {
     const documentFallback=(event.target===document.body||event.target===document.documentElement)&&mapSelectionWasMobile&&!mobileMapSelectionVisible();
     if(!documentFallback)responsiveMapFocus=null;
   },true);
-  return {render};
+  return {render,restoreMapSelection};
 }
 
 (() => {
@@ -621,8 +659,6 @@ function createJourneyRunning(root, data, api) {
   const runningStyle = {value:'ring'};
   const developmentStyle = {value:'navy'};
   const live = root.querySelector('#nj-global-live');
-  const menuButton = root.querySelector('.nj-menu-button');
-  const siteNav = root.querySelector('.nj-site-nav');
   const navigationIdentity = globalThis.crypto?.randomUUID?.() || `tdh-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   let currentRoute;
   let pendingFocus = null;
@@ -657,6 +693,10 @@ function createJourneyRunning(root, data, api) {
     if (route.page === 'map') {
       const selected = params.get('selected') || params.get('inspect');
       if (shoeIds.has(selected)) route.selected = selected;
+      // shoe= は詳細の「マップで位置を見る」専用。従来の一時的な selected/inspect とは区別する。
+      const mapShoe = params.get('shoe');
+      const mode = data.maps.find((candidate) => candidate.id === route.mode);
+      if (mode?.metric === 'pace-distance' && mode.items.some((item) => item.id === mapShoe)) route.mapShoe = mapShoe;
     }
     if (route.page === 'development' && (params.get('section') === 'writing' || params.get('section') === 'code')) route.section = params.get('section');
     return route;
@@ -733,6 +773,7 @@ function createJourneyRunning(root, data, api) {
       if (parts.domain) params.set('domain', parts.domain);
       if (parts.metric) params.set('metric', parts.metric);
       if (route.selected) params.set('selected', route.selected);
+      if (route.mapShoe) params.set('shoe', route.mapShoe);
     }
     if (route.page === 'shoe' && route.from) {
       params.set('from', route.from);
@@ -854,7 +895,6 @@ function createJourneyRunning(root, data, api) {
     if (key === 'main') return '#nj-main';
     if (key === 'heading') return '[data-route-view]:not([hidden]) h1';
     if (key === 'sort') return '[data-nj-sort]';
-    if (key === 'menu') return '.nj-menu-button';
     if (key === 'header-brand') return '.nj-site-header .nj-brand[data-nj-route="home"]';
     if (key === 'detail-back') return '.nj-detail-back';
     if (key === 'reset:filters') return '.nj-active-filters [data-nj-reset]';
@@ -864,6 +904,7 @@ function createJourneyRunning(root, data, api) {
     if (key.startsWith('marker:')) return `[data-nj-map-shoe="${CSS.escape(key.slice(7))}"]`;
     if (key.startsWith('mobile-map:')) return `.nj-map-mobile-selection [data-nj-to="shoe"][data-nj-shoe="${CSS.escape(key.slice(11))}"]`;
     if (key.startsWith('tooltip-detail:')) return `.nj-map-tooltip [data-nj-to="shoe"][data-nj-shoe="${CSS.escape(key.slice(15))}"]`;
+    if (key.startsWith('detail-map:')) return `.nj-detail-map-links [data-nj-map-mode="${CSS.escape(key.slice(11))}"]`;
     if (key.startsWith('usage:')) return `input[data-nj-usage="${CSS.escape(key.slice(6))}"]`;
     if (key.startsWith('remove-usage:')) return `[data-nj-remove-usage="${CSS.escape(key.slice(13))}"]`;
     if (key.startsWith('domain:')) return `[data-nj-domain="${CSS.escape(key.slice(7))}"]`;
@@ -871,9 +912,9 @@ function createJourneyRunning(root, data, api) {
     if (key.startsWith('header-route:')) return `.nj-site-nav [data-nj-route="${CSS.escape(key.slice(13))}"]`;
     if (key.startsWith('footer-route:')) return `.nj-site-footer [data-nj-route="${CSS.escape(key.slice(13))}"]`;
     if (key.startsWith('cross-route:')) return `[data-route-view]:not([hidden]) .nj-cross-link [data-nj-route="${CSS.escape(key.slice(12))}"]`;
-    if (key.startsWith('home-route:')) return `[data-route-view="home"] [data-nj-route="${CSS.escape(key.slice(11))}"]`;
+    if (key.startsWith('home-card:')) return `.nj-world-card-link[data-nj-route="${CSS.escape(key.slice(10))}"]`;
+    if (key.startsWith('home-route:')) return `[data-route-view="home"] [data-nj-route="${CSS.escape(key.slice(11))}"]:not(.nj-world-card-link)`;
     if (key.startsWith('about-route:')) return `[data-route-view="about"] .nj-about-links [data-nj-route="${CSS.escape(key.slice(12))}"]`;
-    if (key.startsWith('menu-route:')) return '.nj-menu-button';
     if (key.startsWith('running-to:')) return `[data-route-view="running"] [data-nj-to="${CSS.escape(key.slice(11))}"]`;
     if (key === 'section:writing') return '#pn-writing-title';
     if (key === 'section:code') return '#pn-projects-title';
@@ -888,8 +929,6 @@ function createJourneyRunning(root, data, api) {
       const rect = element.getBoundingClientRect();
       return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0;
     };
-    if (!visible(target) && key?.startsWith('header-route:')) target = menuButton;
-    if (!visible(target) && key?.startsWith('menu-route:')) target = root.querySelector(`.nj-site-nav [data-nj-route="${CSS.escape(key.slice(11))}"]`);
     if (!visible(target) && key?.startsWith('mobile-map:')) { target = root.querySelector(`[data-nj-map-shoe="${CSS.escape(key.slice(11))}"]`); reveal = true; }
     if (!visible(target)) {
       if (key?.startsWith('card:') || key?.startsWith('marker:')) pendingFocus = key;
@@ -906,7 +945,9 @@ function createJourneyRunning(root, data, api) {
     return target;
   }
   function restore(record, focusOverride, revealFocus = false) {
+    const restoringRoute = currentRoute;
     requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (currentRoute !== restoringRoute) return;
       const requestedFocus = focusOverride ?? record?.focusKey ?? pendingFocus;
       if (requestedFocus && pendingFocus && pendingFocus !== requestedFocus) pendingFocus = null;
       const focusTarget = focusByKey(requestedFocus,false);
@@ -914,12 +955,15 @@ function createJourneyRunning(root, data, api) {
       if (mapScroll && Number.isFinite(record?.mapScroll)) mapScroll.scrollLeft = record.mapScroll;
       window.scrollTo({top:Number(record?.scrollY) || 0,left:0,behavior:'instant'});
       requestAnimationFrame(() => {
+        if (currentRoute !== restoringRoute) return;
         if (mapScroll && Number.isFinite(record?.mapScroll)) mapScroll.scrollLeft = record.mapScroll;
         window.scrollTo({top:Number(record?.scrollY) || 0,left:0,behavior:'instant'});
-        if (!focusTarget) return;
-        const rect = focusTarget.getBoundingClientRect();
-        const outsideViewport = rect.bottom <= 0 || rect.top >= innerHeight || rect.right <= 0 || rect.left >= innerWidth;
-        if (revealFocus || outsideViewport) focusTarget.scrollIntoView({block:'nearest',inline:'nearest'});
+        if (focusTarget) {
+          const rect = focusTarget.getBoundingClientRect();
+          const outsideViewport = rect.bottom <= 0 || rect.top >= innerHeight || rect.right <= 0 || rect.left >= innerWidth;
+          if (revealFocus || outsideViewport) focusTarget.scrollIntoView({block:'nearest',inline:'nearest'});
+        }
+        if (currentRoute.page === 'map' && currentRoute.mapShoe) running.restoreMapSelection(record?.mapScroll === null);
       });
     }));
   }
@@ -1092,26 +1136,13 @@ function createJourneyRunning(root, data, api) {
   const externalNote = document.createElement('p');
   externalNote.className = 'ns-small'; externalNote.textContent = 'GitHub・Zennの記事は外部サイトのリンクです。'; writingContainer.append(externalNote);
 
-  function closeMenu(returnFocus=false) {
-    siteNav.dataset.open = 'false'; menuButton.setAttribute('aria-expanded','false');
-    if (returnFocus) menuButton.focus({preventScroll:true});
-  }
-  menuButton.addEventListener('click',() => {
-    const open = menuButton.getAttribute('aria-expanded') !== 'true';
-    menuButton.setAttribute('aria-expanded',String(open)); siteNav.dataset.open = String(open);
-    if (open) siteNav.querySelector('a').focus({preventScroll:true});
-  });
-  document.addEventListener('keydown',(event) => {
-    if (event.key === 'Escape' && menuButton.getAttribute('aria-expanded') === 'true') { event.preventDefault(); closeMenu(true); }
-  });
-  addEventListener('resize',() => { if (innerWidth > 880) closeMenu(false); },{passive:true});
   function routeLinkReturnFocus(link) {
     const target = link.dataset.njRoute;
     if (link.matches('.nj-brand')) return 'header-brand';
-    if (link.closest('.nj-site-nav') && menuButton.getAttribute('aria-expanded') === 'true') return `menu-route:${target}`;
     if (link.closest('.nj-site-nav')) return `header-route:${target}`;
     if (link.closest('.nj-site-footer')) return `footer-route:${target}`;
     if (link.closest('.nj-cross-link')) return `cross-route:${target}`;
+    if (link.matches('.nj-world-card-link')) return `home-card:${target}`;
     if (link.closest('[data-route-view="home"]')) return `home-route:${target}`;
     if (link.closest('.nj-about-links')) return `about-route:${target}`;
     return null;
@@ -1128,7 +1159,7 @@ function createJourneyRunning(root, data, api) {
       return;
     }
     const link = event.target.closest('[data-nj-route]');
-    if (link && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); const returnFocus=routeLinkReturnFocus(link); closeMenu(false); transition({page:link.dataset.njRoute},{focusKey:'heading',revealFocus:true,returnFocus}); return; }
+    if (link && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); const returnFocus=routeLinkReturnFocus(link); transition({page:link.dataset.njRoute},{focusKey:'heading',revealFocus:true,returnFocus}); return; }
   });
   function normalizeLegacyHashEntry() {
     const parsed = routeFromLocation();
@@ -1137,7 +1168,6 @@ function createJourneyRunning(root, data, api) {
     const focusKey = parsed.route.section ? `section:${parsed.route.section}` : 'heading';
     const record = historyRecord(parsed.route,{scrollY:0,mapScroll:parsed.route.page === 'map' ? null : 0,focusKey,internalParent:true});
     replaceHistorySafely({...history.state,tdh:record},href(parsed.route));
-    closeMenu(false);
     currentRoute = record.route; render(); restore(record,focusKey,true);
     return true;
   }
@@ -1149,7 +1179,6 @@ function createJourneyRunning(root, data, api) {
     const parsed = routeFromLocation().route;
     const record = currentIdentityRecord(candidateRecord,parsed);
     if (candidateRecord?.navigationIdentity !== navigationIdentity) replaceHistorySafely({...candidateState,tdh:record},href(record.route));
-    closeMenu(false);
     currentRoute = record.route || parsed; render(); restore(record);
   };
   document.addEventListener('tdh:popstate',handlePopstate);
