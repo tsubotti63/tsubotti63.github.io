@@ -189,7 +189,14 @@ function createJourneyRunning(root, data, api) {
   }
   // Geometry and collision ordering follow the current accepted runtime verbatim.
   function anchorFor(item) { return { x: 56 + item.xPercentile / 100 * (1120 - 112), y: 44 + item.yPercentile / 100 * (720 - 88) }; }
-  function overlapsPlaced(x, y, placed) { return placed.some((other) => Math.abs(x - other.x) < 98 && Math.abs(y - other.y) < 54); }
+  // 2026-12-20 4-A3（本人「B2 104px にする」）：点の名前は、語の途中では折らない。折ってよい所（空白と、下の決めの | の所）だけで折る（<wbr>）。
+  // 名前の文字は変えない（8/29 本人「シューズ名は書き換えない」）。data.json の短い名前は、走行データの更新の記録が指紋を見ているので、決めはここに置く
+  const markerBreakRules = [[/Cloud(?=[a-z])/g, 'Cloud|'], [/Waterproof/g, 'Water|proof'], [/HYPERWARP/g, 'HYPER|WARP'], [/KINVARA16/g, 'KINVARA|16'], [/Coreblack/g, 'Core|black'], [/Limelight/g, 'Lime|light'], [/Monster3/g, 'Monster|3'], [/ハイバウンス/g, 'ハイ|バウンス']];
+  function markerNameHtml(name) {
+    const marked = markerBreakRules.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), String(name));
+    return marked.split('|').map((part) => esc(part)).join('<wbr>');
+  }
+  function overlapsPlaced(x, y, placed) { return placed.some((other) => Math.abs(x - other.x) < 104 && Math.abs(y - other.y) < 54); }
   function preservesAxisSide(anchor, x, y) {
     if (anchor.x < 510 && x >= 560) return false;
     if (anchor.x > 610 && x <= 560) return false;
@@ -350,7 +357,7 @@ function createJourneyRunning(root, data, api) {
       const markerLabel = mode.metric === 'cadence-stride'
         ? `${shoe.name}、平均ピッチ ${number(position.item.cadence)} strides/min、平均ストライド ${number(position.item.stride)} cm`
         : `${shoe.name}、平均ペース ${position.item.pace}、平均距離 ${number(position.item.distanceKm)} km/回`;
-      return `<button type="button" class="nj-map-marker" data-nj-map-shoe="${esc(shoe.id)}" data-anchor-x="${position.anchorX.toFixed(3)}" data-anchor-y="${position.anchorY.toFixed(3)}" data-map-x="${position.x.toFixed(3)}" data-map-y="${position.y.toFixed(3)}" data-displacement="${position.displacement.toFixed(3)}" data-tooltip-active="false" aria-label="${esc(markerLabel)}" aria-controls="nj-map-tooltip" aria-expanded="false" style="left:${position.x}px;top:${position.y}px">${photo(shoe, 'nj-map-marker-photo', false, 'small')}<span>${esc(shortName)}</span></button>`;
+      return `<button type="button" class="nj-map-marker" data-nj-map-shoe="${esc(shoe.id)}" data-anchor-x="${position.anchorX.toFixed(3)}" data-anchor-y="${position.anchorY.toFixed(3)}" data-map-x="${position.x.toFixed(3)}" data-map-y="${position.y.toFixed(3)}" data-displacement="${position.displacement.toFixed(3)}" data-tooltip-active="false" aria-label="${esc(markerLabel)}" aria-controls="nj-map-tooltip" aria-expanded="false" style="left:${position.x}px;top:${position.y}px">${photo(shoe, 'nj-map-marker-photo', false, 'small')}<span>${markerNameHtml(shortName)}</span></button>`;
     }).join('');
     mount.innerHTML = `${mapOpen}<div class="nj-map-axis-strip" aria-hidden="true"><span>← ${esc(axes.x.left)}</span><span class="nj-map-axis-pan">左右に動かせます</span><span>${esc(axes.x.right)} →</span></div><p class="nj-visually-hidden" id="nj-map-description">${esc(description)} キーボードではこの領域にフォーカスしてから、横方向にスクロールできます。</p><div class="nj-map-scroll" tabindex="0" aria-describedby="nj-map-description" aria-label="用途別シューズマップ。表示幅に収まらない場合は左右にスクロールできます。"><div class="nj-map-field" data-domain="${mode.domain}" data-metric="${mode.metric}"><div class="nj-crosshair-line nj-crosshair-vertical" aria-hidden="true"></div><div class="nj-crosshair-line nj-crosshair-horizontal" aria-hidden="true"></div><div class="nj-crosshair-endpoints" aria-hidden="true"><span class="nj-crosshair-endpoint nj-endpoint-top" data-nj-endpoint="top">${esc(axes.y.top)}</span><span class="nj-crosshair-endpoint nj-endpoint-bottom" data-nj-endpoint="bottom">${esc(axes.y.bottom)}</span><span class="nj-crosshair-endpoint nj-endpoint-left" data-nj-endpoint="left">${esc(axes.x.left)}</span><span class="nj-crosshair-endpoint nj-endpoint-right" data-nj-endpoint="right">${esc(axes.x.right)}</span></div><div class="nj-map-leader-layer" aria-hidden="true">${leaders}</div><div class="nj-map-marker-layer">${markers}</div><aside id="nj-map-tooltip" class="nj-map-tooltip" data-metric="${mode.metric}" data-domain="${mode.domain}" role="region" aria-live="polite" aria-labelledby="nj-map-tooltip-title" hidden></aside></div></div><div class="nj-map-mobile-selection" aria-live="polite">${mapMobileSelectionMarkup()}</div><div class="nj-map-interpretation nj-map-more"><p>${esc(copy.mapRelativeNote)}</p>${mode.metric === 'cadence-stride' ? `<p>${esc(copy.cadence)}</p>` : ''}${mode.domain === 'point-race' ? '<p>' + esc(copy.pointRace) + '</p>' : ''}</div>${mapClose(`${esc(mode.label)}を表示しています。`)}`;
     mapSelectionWasMobile = mobileMapSelectionVisible();
