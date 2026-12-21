@@ -1,5 +1,5 @@
 {
-  "source_commit": "bf1b866b0db6935913d4a74901d5740355335c71",
+  "source_commit": "68d25de275a5fd3e5ed48117167935d560d620c7",
   "assets": [
     "framework-XU8gKkFC.js",
     "image-DxprlA4e.js",
@@ -12,18 +12,5 @@
     "router-DLcMsNA5.js",
     "script-Ct_QWB65.js"
   ],
-  "kept_from_previous": [
-    {
-      "file": "index-BOibBeCk.css",
-      "until": "2026-12-21T05:00:00.000Z"
-    },
-    {
-      "file": "index-MP11JfIF.css",
-      "until": "2026-12-21T03:00:00.000Z"
-    },
-    {
-      "file": "index-xKLeXFX7.css",
-      "until": "2026-12-20T15:00:00.000Z"
-    }
-  ]
+  "kept_from_previous": []
 }
