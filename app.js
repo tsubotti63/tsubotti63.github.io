@@ -674,7 +674,7 @@ function createJourneyRunning(root, data, api) {
       const inside = Boolean(active) && active !== mount && mount.contains(active);
       // 吹き出し・下の選んだ靴の欄の中に居たときは、その靴の点へ。無くなる指標のボタンに居たときは、用途のボタンへ
       const shoeId = !inside ? null : active.matches('[data-nj-map-shoe]') ? active.dataset.njMapShoe : active.closest('.nj-map-tooltip,.nj-map-mobile-selection') ? state.tooltipId || state.selected : null;
-      const same = !inside || shoeId ? '' : active.matches('.nj-map-scroll') ? '.nj-map-scroll' : active.dataset.njTo ? `[data-nj-to="${active.dataset.njTo}"]` : `[data-nj-domain="${active.dataset.njDomain || mapMode().domain}"]`;
+      const same = !inside || shoeId ? '' : active.matches('.nj-map-scroll') ? '.nj-map-scroll' : active.dataset.njTo ? `[data-nj-to="${active.dataset.njTo}"]` : active.dataset.njRoute ? `[data-nj-route="${active.dataset.njRoute}"]` : `[data-nj-domain="${active.dataset.njDomain || mapMode().domain}"]`;
       renderMap({ ...state.route });
       const target = shoeId ? markerFor(shoeId) : same ? mount.querySelector(same) : null;
       if (target) { suppressTooltipFocus = true; target.focus({ preventScroll: true }); suppressTooltipFocus = false; }
