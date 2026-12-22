@@ -9,7 +9,6 @@ function createJourneyRunning(root, data, api) {
   const usageLabels = labels.usage || {};
   const sortLabels = labels.sort || {};
   const copy = data.copy || {};
-  // スマホでは絞り込み・並べ替えを畳む。開いた状態は描き直しても保つ（2026-10-23）
   let controlsOpen = false;
   const state = { usage: new Set(), sort: 'default', mode: maps[0] ? maps[0].id : '', selected: null, route: { page: 'gallery' }, tooltipId: null, pinned: false, detailReturnScroll: null };
   let tooltipHideTimer = null;
@@ -24,8 +23,6 @@ function createJourneyRunning(root, data, api) {
   let suppressRestoredTooltip = false;
   let mapSelectionWasMobile = false;
   let responsiveMapFocus = null;
-  // 2026-12-22 広い画面の形：幅 2,800px 以上では、同じ用途の 2 つの地図（ペース × 平均距離・ピッチ × ストライド）を横に並べる。
-  // どちらの地図にも同じ靴の点があるので、いま指している（フォーカスのある）地図を mapPane に、吹き出しを出している地図を tooltipPane に覚える（値は地図の id）。地図が 1 つのときは、いつもその地図
   const mapPairQuery = window.matchMedia ? window.matchMedia('(min-width: 2800px)') : null;
   let mapPane = null;
   let tooltipPane = null;
@@ -38,14 +35,11 @@ function createJourneyRunning(root, data, api) {
     const parts = String(value).split('-');
     return parts.length === 3 ? parts.join('-') : String(value);
   }
-  // 文の中の日付（2026年12月17日）
   function dateText(value) {
     const parts = String(value).split('-').map(Number);
     return `${parts[0]}年${parts[1]}月${parts[2]}日`;
   }
-  // 靴の走行記録がいつまでの物か＝記録に入っているいちばん新しいランの日。足元の「最終更新日」は記事の日付でも進むので、別に出す（2026-12-22 4-B5）
   const recordedThrough = shoes.map((shoe) => shoe.lastDate).filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date || '')).sort().at(-1) || '';
-  // 「実走データの傾向」の文は、2026-08-22 までの記録から読んで 8 月末に採用した物で、そのあとの記録では書き直していない（文は試験が指紋で留めている）。文を書き直したら、この日付も直す
   const profileThrough = '2026-08-22';
   function paceLabel(seconds) {
     if (!Number.isFinite(seconds)) return '記録なし';
@@ -60,11 +54,9 @@ function createJourneyRunning(root, data, api) {
     const remainder = String(rounded % 60).padStart(2, '0');
     return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${remainder}` : `${minutes}:${remainder}`;
   }
-  // 距離や実走指標がまだ無いシューズは単位を付けずに「記録なし」（2026-11-21）
   function kmLabel(value, unit) {
     return Number.isFinite(value) ? number(value) + unit : '記録なし';
   }
-  // 回数がまだ無いシューズ（おろしたての 48 足目など）は「記録なし」にする（2026-11-21）
   function countLabel(value) {
     return Number.isFinite(value) ? `${value}回` : '記録なし';
   }
@@ -82,7 +74,6 @@ function createJourneyRunning(root, data, api) {
   function photo(shoe, className, lazy = true, size) {
     const source = shoe && api.image(shoe.id, size);
     const responsive = shoe && size !== 'small' && size !== 'detail' && api.imageSet?.(shoe.id);
-    // 2026-12-03 見直し（見本 1）：マップの吹き出しの写真（64px）は一覧と同じ sizes を使わない（広い画面で 1,600px の写真を読まないように）
     const srcset = responsive ? ` srcset="${esc(responsive.srcset)}" sizes="${esc(className === 'nj-map-card-photo' ? '64px' : responsive.sizes)}"` : '';
     return typeof source === 'string' && source
       ? `<img class="${className}" src="${esc(source)}"${srcset} alt="${esc(shoe.imageAlt || shoe.name)}" loading="${lazy ? 'lazy' : 'eager'}" decoding="async">`
@@ -92,7 +83,6 @@ function createJourneyRunning(root, data, api) {
     const target = {page,usage:Array.from(state.usage),sort:state.sort};
     if (shoeId) target.shoeId = shoeId;
     if (page === 'map') { target.mode = state.mode; target.mapShoe = state.route.mapShoe; }
-    // 靴の詳細から前後の靴へ移るときは、来た場所（マップか一覧か）を引き継ぐ（2026-10-24）
     if (page === 'shoe') { target.from = state.route.page === 'map' || state.route.page === 'shoe' && state.route.from === 'map' ? 'map' : 'gallery'; target.mode = state.mode; }
     const current = className.split(/\s+/).includes('nj-current-tab') ? ' aria-current="page"' : '';
     return `<a class="${className}" href="${esc(api.href(target))}" data-nj-to="${page}"${shoeId ? ` data-nj-shoe="${esc(shoeId)}"` : ''}${current}>${text}</a>`;
@@ -112,9 +102,6 @@ function createJourneyRunning(root, data, api) {
   function pageNav(page) {
     return `<div class="nj-museum-navigation"><p>2つの見方から選ぶ</p><nav class="nj-running-nav" aria-label="Running 内のページ">${routeLink('gallery', '<span>49足の一覧</span><small>写真と走行記録から探す</small>', null, 'nj-running-tab' + (page === 'gallery' ? ' nj-current-tab' : ''))}${routeLink('map', '<span>シューズマップ</span><small>用途別に位置関係を見る</small>', null, 'nj-running-tab' + (page === 'map' ? ' nj-current-tab' : ''))}</nav></div>`;
   }
-  // 靴の詳細の下に、一覧の並び（開始日の新しい順）で前後の靴へのリンク（2026-10-24）
-  // 動線 E（2026-12-22）：記事の題の「｜」より前に出てくる靴を探す。長い名前から当て、当たった字は次の靴に使わない
-  //（「On Cloudflow 3」の記事を「On Cloudflow」に付けない）。先頭のブランド名は省いて書かれることがある（「／Cloudflow 5｜」）
   function shoesInTitle(title) {
     const cut = String(title).indexOf('｜');
     if (cut < 0) return [];
@@ -125,7 +112,6 @@ function createJourneyRunning(root, data, api) {
       const full = shoe.name.toLowerCase();
       [full, full.replace(/^\S+\s+/, '')].some((name) => {
         for (let at = head.indexOf(name); at >= 0; at = head.indexOf(name, at + 1)) {
-          // すぐ後ろに数字や英字の語が続くときは、一覧にまだ無い世代・派生の名前なので付けない
           if (isWord(head[at - 1]) || isWord(head[at + name.length]) || /^\s+[a-z0-9]/.test(head.slice(at + name.length))) continue;
           head = head.slice(0, at) + ' '.repeat(name.length) + head.slice(at + name.length);
           found.push(shoe.id);
@@ -143,18 +129,15 @@ function createJourneyRunning(root, data, api) {
     return `<div class="nj-detail-articles"><p>この靴の記事</p><ul>${items.join('')}</ul></div>`;
   }
   function neighborNav(shoe, backTo) {
-    // 前後は開始日の順でたどる（あとから足した shoe-48 は配列の末尾にあるため。同じ日は配列の順のまま。2026-11-21）
     const byStart = [...shoes].sort((a, b) => String(b.startDate || '').localeCompare(String(a.startDate || '')));
     const index = byStart.findIndex((item) => item.id === shoe.id);
     const newer = byStart[index - 1], older = byStart[index + 1];
     if (!newer && !older) return '';
     const link = (item, label, cls) => item ? routeLink('shoe', `<small>${label}</small><span>${markerNameHtml(item.name)}</span>`, item.id, `nj-shoe-neighbor ${cls}`) : '<span class="nj-shoe-neighbor-empty" aria-hidden="true"></span>';
-    // 終わりまで読んだ所から、一覧（マップから来たときはマップ）へ戻る道。動きは上の「← 一覧へ戻る」と同じで、元の位置と絞り込みに戻る（2026-12-22 動線 D）
     const place = `${index + 1} / ${byStart.length}足`;
     const list = `<button type="button" class="nj-shoe-neighbor nj-shoe-neighbor-list" data-nj-back="end" aria-label="${esc(backTo.label)}（いまは、開始日の新しい順で ${byStart.length}足中 ${index + 1}足目）"><small>${place}</small><span>${esc(backTo.short)}</span></button>`;
     return `<nav class="nj-shoe-neighbors" aria-label="前後の靴と一覧">${link(newer, '← ひとつ新しい靴', 'nj-shoe-neighbor-newer')}${list}${link(older, 'ひとつ古い靴 →', 'nj-shoe-neighbor-older')}</nav>`;
   }
-  // ページの終わりは、同じ世界のもう 1 つ（Running Notes）と別の世界（Development）の 2 枚（2026-12-20 動線 C）
   function crossDiscovery() {
     return `<div class="nj-next-pair"><aside class="nj-cross-link" aria-labelledby="nj-running-also-notes"><a href="/running/notes" data-nj-route="notes" aria-labelledby="nj-running-also-notes"><span>ALSO IN RUNNING</span><h2 id="nj-running-also-notes">Running Notesも見る</h2><p>靴を履いて走った日々を、サブ3への挑戦をnoteに書いた記事でたどれます。</p></a></aside><aside class="nj-cross-link" aria-labelledby="nj-running-next-world"><a href="/development" data-nj-route="development" aria-labelledby="nj-running-next-world"><span>NEXT WORLD</span><h2 id="nj-running-next-world">Developmentも見る</h2><p>Shoes Museumの背景にある、Garminデータの整え方とAI協働の記録をたどれます。</p></a></aside></div>`;
   }
@@ -179,13 +162,11 @@ function createJourneyRunning(root, data, api) {
       return result || originalOrder.get(a.id) - originalOrder.get(b.id);
     });
   }
-  // POINT / RACE の記録が無いシューズは、その行を出さない（「該当記録なし」が並ぶのをやめる。2026-10-23）
   function hasPointPace(shoe) { return Boolean(shoe.pacePoint) && shoe.pacePoint !== '該当記録なし'; }
   function galleryCard(shoe, index) {
     const content = `<span class="nj-shoe-photo-wrap">${photo(shoe, 'nj-shoe-thumb', index >= 3)}</span><div class="nj-shoe-card-copy"><div class="nj-shoe-title-row"><h3>${markerNameHtml(shoe.name)}</h3>${pbBadges(shoe)}</div><ul class="nj-card-facts"><li><span>総距離</span>${esc(kmLabel(shoe.totalKm, ' km'))}</li><li><span>ラン回数</span>${esc(countLabel(shoe.runCount))}</li><li><span>平均距離</span>${esc(kmLabel(shoe.avgKm, ' km/回'))}</li><li><span>開始日</span>${esc(dateLabel(shoe.startDate))}</li></ul><dl class="nj-pace-comparison" aria-label="ペースの比較">${fact('全RUNNING平均ペース', paceLabel(shoe.paceAllSeconds))}${hasPointPace(shoe) ? fact('POINT / RACE 実効ペース', shoe.pacePoint) : ''}</dl>${tags(shoe)}<p class="nj-card-destination">詳しく見る</p></div>`;
     return `<article class="nj-shoe-card" data-shoe-id="${esc(shoe.id)}">${routeLink('shoe', content, shoe.id, 'nj-shoe-card-link')}</article>`;
   }
-  // 用途の札が無い靴の数は、その時の記録から数える（data.json の copy.usageNote は 8 月に書いた「4足」のまま止まり、12/18 の作り直しで 3 足になっても変わらなかった。2026-12-22）
   function usageNote() {
     const untagged = shoes.filter((shoe) => !(shoe.usageTags || []).length);
     if (!untagged.length) return '';
@@ -195,17 +176,13 @@ function createJourneyRunning(root, data, api) {
     const filtered = sortedShoes();
     const paceSortNote = '全RUNNING平均ペースは全記録、POINT / RACE 実効ペースは判別済みの疾走区間とテンポ走・レースの記録を使用します。該当記録のないシューズは、POINT / RACE 実効ペース順の末尾に表示します。';
     const active = Array.from(state.usage).map((tag) => usageLabels[tag]).join(' または ');
-    // 2026-12-03 見直し（見本 1）：状態の行を 1 つの文に（「絞り込みなし」は 1 回だけ。例「48足を表示（絞り込みなし・開始日の新しい順）」）。上の行の「絞り込みなし」は出さない（下の mount.innerHTML の中）
     const sortPhrase = publicLabel(sortLabels[state.sort]).replace(' — ', 'の');
     const status = state.usage.size ? `${shoes.length}足中 ${filtered.length}足を表示（用途：${active}・${sortPhrase}）` : `${filtered.length}足を表示（絞り込みなし・${sortPhrase}）`;
-    // 2026-12-19 Codex レビュー（12/10）の 3：絞り込みを最初から開く条件を、畳む CSS（refinements.css の @media (max-width: 760px)）と同じ式にした（前は min-width: 761px で、幅 760〜761px の端数では開くボタンも中身も出なかった）
     mount.innerHTML = `<section class="nj-running-page nj-gallery-page">${heading('Shoes Museum', copy.galleryIntro)}${pageNav('gallery')}<div class="nj-running-book nj-gallery-book"><div class="nj-running-rings" aria-hidden="true"></div><details class="nj-controls-fold" data-nj-controls${controlsOpen || !window.matchMedia('(max-width: 760px)').matches ? ' open' : ''}><summary><span>絞り込み・並べ替え</span><small>${esc(state.usage.size ? '用途：' + active : '49足すべて')}・${esc(publicLabel(sortLabels[state.sort]))}</small></summary><div class="nj-gallery-controls"><fieldset class="nj-usage-filter"><legend>用途で絞り込む（複数選択時はいずれかに一致）</legend><div class="nj-usage-options">${Object.entries(usageLabels).map(([tag, label]) => `<label><input type="checkbox" data-nj-usage="${esc(tag)}" value="${esc(tag)}"${state.usage.has(tag) ? ' checked' : ''}> ${esc(label)}</label>`).join('')}</div>${usageNote()}<details class="nj-usage-legend"><summary>用途タグについて</summary><p>${esc(copy.longTag || '')}</p></details></fieldset><div class="nj-sort-control"><label class="nj-sort-label">並べ替え<select data-nj-sort>${Object.entries(sortLabels).map(([value, label]) => `<option value="${esc(value)}"${state.sort === value ? ' selected' : ''}>${esc(publicLabel(label))}</option>`).join('')}</select></label><p class="nj-gallery-note nj-pace-sort-note">${esc(paceSortNote)}</p></div></div></details><div class="nj-active-filters">${state.usage.size ? Array.from(state.usage).map((tag) => `<button type="button" data-nj-remove-usage="${esc(tag)}">${esc(usageLabels[tag])}を解除</button>`).join('') + '<button type="button" data-nj-reset>条件をリセット</button>' : ''}</div><div class="nj-gallery-status"><p class="nj-gallery-index" role="status" aria-live="polite">${esc(status)}</p>${recordedThrough ? `<p class="nj-gallery-through">走行記録は ${esc(dateLabel(recordedThrough))} まで</p>` : ''}</div><div class="nj-shoe-grid">${filtered.map(galleryCard).join('')}</div>${filtered.length ? '' : `<div class="nj-running-empty"><h2>条件に合うシューズがありません</h2><p>選択中: ${esc(active)}</p><button type="button" data-nj-reset>条件をリセット</button></div>`}</div>${crossDiscovery()}<button type="button" class="nj-to-top" data-nj-top>↑ 上へ</button></section>`;
     syncToTop();
   }
   function profilesOf(shoe) { return shoe.dataProfile && Array.isArray(shoe.dataProfile.profiles) ? shoe.dataProfile.profiles : []; }
   function hasProfiles(shoe) { return profilesOf(shoe).length > 0; }
-  // POINT / RACE 実効ペースの添え書きに、もとにした記録の件数を入れる（前は、レースの記録が無い靴にも「TEMPO・RACEの記録で」と出ていた。2026-12-22 4-C1）。
-  // 件数は、同じ計算で作った POINT / RACE のマップの項目から取る。マップに無い靴は、もとの文のまま
   function paceMethodNote(shoe) {
     const note = String(shoe.pacePointNote || '');
     const item = maps.find((mode) => mode.domain === 'point-race' && mode.metric === 'pace-distance')?.items.find((entry) => entry.id === shoe.id);
@@ -213,7 +190,6 @@ function createJourneyRunning(root, data, api) {
     const counts = [['TEMPO',item.tempoCount],['RACE',item.raceCount]].filter(([,count]) => count > 0).map(([name,count]) => `${name} ${count}件`).join('・');
     return counts ? note.replace('TEMPO・RACEの記録', `${counts}の記録`) : note.replace('件と、TEMPO・RACEの記録で', '件の記録で');
   }
-  // 「このページのデータについて」は、そのページにある節の説明だけを出す（10/23「中身の無い欄は出さない」。2026-12-22 4-C1）
   function detailAbout(shoe, hasImpression) {
     const sentences = String(copy.detailAbout || '').match(/[^。]+。/g) || [];
     const shown = sentences.filter((sentence) => {
@@ -228,7 +204,6 @@ function createJourneyRunning(root, data, api) {
     const profiles = profilesOf(shoe);
     return profiles.length ? profiles.map((profile) => `<div class="nj-profile-entry"><p class="nj-profile-domain">${esc((labels.profile || {})[profile.domain] || profile.domain)}</p><p class="nj-source-paragraph">${esc(profile.text)}</p></div>`).join('') : `<div class="nj-profile-entry nj-pending-state"><p>${esc(copy.profilePending)}</p></div>`;
   }
-  // 用途の内訳は、活動の名前で分けた回数と距離（ダッシュボード版から引き継いだ。2026-10-09）。名前は、上の札・絞り込みの「テンポ走」と合わせる（2026-12-22 4-G1）
   const usageBreakdownLabels = { JOG: 'ジョグ', INTERVAL: 'インターバル', TEMPO: 'テンポ走（ペース走・ビルドアップなど）', RACE: 'レース', UNCLASSIFIED: 'その他（名前で種類を分けられないラン）', WARMUP_COOLDOWN: 'アップ・ダウン' };
   function usageMarkup(shoe) {
     const rows = Array.isArray(shoe.usageBreakdown) ? shoe.usageBreakdown : [];
@@ -263,7 +238,6 @@ function createJourneyRunning(root, data, api) {
     const pending = shoe.myImpression && shoe.myImpression.pending;
     const impression = pending ? copy.impressionPending : shoe.myImpression && shoe.myImpression.text;
     const originMode = maps.find((mode) => mode.id === route.mode);
-    // 2 つの地図が並ぶ広い画面では、どちらの地図から来ても同じページへ戻るので、指標の名前は出さない
     const returnLabel = route.from === 'map' && originMode ? `← ${domainTitle(originMode)}の${shownMapModes(originMode).length > 1 ? '' : metricTitle(originMode)}マップへ戻る` : '← 一覧へ戻る';
     const backTo = {label:returnLabel.replace(/^← /, ''),short:route.from === 'map' && originMode ? 'マップへ戻る' : '一覧へ戻る'};
     const returnText = route.from === 'map' && originMode ? `<span class="nj-back-full">${esc(returnLabel)}</span><span class="nj-back-short" aria-hidden="true">← マップへ戻る</span>` : esc(returnLabel);
@@ -276,19 +250,14 @@ function createJourneyRunning(root, data, api) {
   }
   function paneOf(element) { return element?.closest?.('[data-nj-map-pane]')?.dataset.njMapPane || null; }
   function paneMode() { return maps.find((mode) => mode.id === mapPane) || mapMode(); }
-  // 靴のページから戻るときに、押した方の地図の点へ戻す印。地図が 1 つのときも付ける（窓を広げてから戻ると 2 つになっているため）
   function paneKey() { return mapPane ? `@${mapPane}` : ''; }
   function metricTitle(mode) { return mode.metric === 'cadence-stride' ? 'ピッチ × ストライド' : 'ペース × 平均距離'; }
   function domainTitle(mode) { return mode.domain === 'jog' ? 'JOG' : 'POINT / RACE'; }
   function normalizeMapItem(item, mode) {
     return { ...item, name: shoeById.get(item.id).name, domain: mode.domain === 'jog' ? 'JOG' : 'POINT_RACE', xPercentile: item.x, yPercentile: item.y };
   }
-  // Geometry and collision ordering follow the current accepted runtime verbatim.
   function anchorFor(item) { return { x: 56 + item.xPercentile / 100 * (1120 - 112), y: 44 + item.yPercentile / 100 * (720 - 88) }; }
-  // 2026-12-20 4-A3（本人「B2 104px にする」）：点の名前は、語の途中では折らない。折ってよい所（空白と、下の決めの | の所）だけで折る（<wbr>）。
-  // 名前の文字は変えない（8/29 本人「シューズ名は書き換えない」）。data.json の短い名前は、走行データの更新の記録が指紋を見ているので、決めはここに置く
   const markerBreakRules = [[/Cloud(?=[a-z])/g, 'Cloud|'], [/Waterproof/g, 'Water|proof'], [/HYPERWARP/g, 'HYPER|WARP'], [/KINVARA16/g, 'KINVARA|16'], [/Coreblack/g, 'Core|black'], [/Limelight/g, 'Lime|light'], [/Monster3/g, 'Monster|3'], [/ハイバウンス/g, 'ハイ|バウンス'], [/3(?=Hyper)/g, '3|'], [/monster(?=Lumos)/g, 'monster|'], [/アスレ(?=シューズ)/g, 'アスレ|']];
-  // 2026-12-22：点のほかの所（前後の靴・吹き出し・一覧の札・靴のページの題）の名前にも、同じ決めを使う
   function markerNameHtml(name) {
     const marked = markerBreakRules.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), String(name));
     return marked.split('|').map((part) => esc(part)).join('<wbr>');
@@ -301,7 +270,6 @@ function createJourneyRunning(root, data, api) {
     if (anchor.y > 388 && y <= 360) return false;
     return true;
   }
-  // 点を 1 つずつ、重ならない場所に置く。first に入った点は先に置く。決まりの幅（limit）で置けない点だけ、2 倍の幅まで広げて探す
   function layoutInOrder(items, metric, limit, first) {
     const records = items.map((item) => ({ item, anchor: anchorFor(item), density: 0 }));
     records.forEach((record) => { record.density = records.filter((other) => other !== record && Math.abs(other.anchor.x - record.anchor.x) < 110 && Math.abs(other.anchor.y - record.anchor.y) < 62).length; });
@@ -338,9 +306,6 @@ function createJourneyRunning(root, data, api) {
     });
     return placed.sort((a, b) => a.item.id.localeCompare(b.item.id));
   }
-  // 決まりの幅で置けない点が出たら、その点を先に置いて並べ直す。置けない点が無い地図は、前と同じ並べ方・同じ場所になる
-  // （2026-12-06。12/5 のデータの POINT / RACE のペース × 平均距離で、On Cloudflash〔shoe-38〕が本当の位置から 78px 離れ、元の位置が札に隠れた。
-  //  先に置くと本当の位置に出て、代わりに Echo3 が 36px ずれ、全部が 48px に収まる。本人が見本 B を選んだ）
   function collisionLayout(items, metric) {
     const maxDisplacement = metric === 'cadence-stride' ? 66 : 48;
     const beyond = (positions) => positions.filter((position) => position.displacement > maxDisplacement + .01);
@@ -413,7 +378,6 @@ function createJourneyRunning(root, data, api) {
     const selection = mount.querySelector('.nj-map-mobile-selection');
     return Boolean(selection && getComputedStyle(selection).display !== 'none');
   }
-  // 2026-12-19 Codex レビュー（12/10）の 4：スマホの幅（下の選んだ靴の欄が出る幅）では、点を押すと靴の詳細へ移るだけで吹き出しは開かないので、点を「リンク」として伝え、吹き出しを開く印（aria-controls・aria-expanded）を外す。PC の幅では今のまま
   function syncMapMarkerSemantics() {
     const mobile = mobileMapSelectionVisible();
     mount.querySelectorAll('[data-nj-map-shoe]').forEach((marker) => {
@@ -423,14 +387,11 @@ function createJourneyRunning(root, data, api) {
       else { marker.removeAttribute('role'); marker.setAttribute('aria-controls', 'nj-map-tooltip'); marker.setAttribute('aria-expanded', String(state.tooltipId === marker.dataset.njMapShoe && paneOf(marker) === tooltipPane)); }
     });
   }
-  // 言葉の決まり（2026-12-22 4-G2）：ストライドは「大きい／小さい」（傾向の文と同じ）、体の「あし」は「脚」（11/3 本人）。
-  // data.json の文と軸の名前は、採用と更新の記録が指紋を見ているので、出すときに替える
   function publicAxes(axes) {
     const word = (text) => String(text).replace('ストライド長め', 'ストライド大きめ').replace('ストライド短め', 'ストライド小さめ');
     return { x: { ...axes.x, left: word(axes.x.left), right: word(axes.x.right) }, y: { ...axes.y, top: word(axes.y.top), bottom: word(axes.y.bottom) } };
   }
   const cadenceNote = String(copy.cadence || '').replace('足の回転', '脚の回転');
-  // このマップに載る靴の決まり（2026-12-22 4-A6）。トレイルを走った靴は両方のマップから外す（8/24 本人）。あとから足した靴は、まだマップの計算に入っていない
   function mapScopeNote(mode) {
     const categories = mode.domain === 'jog' ? ['JOG'] : ['INTERVAL','TEMPO','RACE'];
     const listed = new Set(mode.items.map((item) => item.id));
@@ -465,7 +426,6 @@ function createJourneyRunning(root, data, api) {
     tooltipPane = null;
     const count = `${mode.shoeCount}足 / ${mode.n}件の記録${recordedThrough ? `（${dateLabel(recordedThrough)}まで）` : ''}`;
     const directions = (shown) => shown.metric === 'cadence-stride' ? 'このマップでは、上がストライド大きめ、下がストライド小さめ、左がピッチ低め、右がピッチ高めの方向です。私のその用途の記録内での相対比較です。' : 'このマップでは、上がペースが速い、下がペースが遅い、左が距離が短い、右が距離が長い方向です。いずれも私のその用途の記録内での相対比較です。';
-    // 2026-12-19 Codex レビュー（12/10）の 2：点を並べられないときも、地図の所だけを代わりの表示にし、用途・指標の切り替えと、一覧・靴の詳細への道を残す（前はページごと「表示できませんでした」になり、ほかの地図にも戻れなかった）
     const mapOpen = `<section class="nj-running-page nj-map-page">${heading('Shoes Museum', copy.galleryIntro)}${pageNav('map')}<div class="nj-running-book nj-map-book"><div class="nj-running-rings" aria-hidden="true"></div><div class="nj-map-toolbar"><header class="nj-map-heading"><div><span class="nj-running-eyebrow">${paired ? '2つのマップ / 用途別' : `${esc(metricTitle(mode))} / 用途別`}</span><h2>用途別の相対位置マップ</h2></div><p role="status" aria-live="polite">${esc(count)}</p></header><div class="nj-map-switches"><div><p>用途</p><div class="nj-map-mode-controls" role="group" aria-label="マップの用途"><button type="button" data-nj-domain="jog" aria-pressed="${mode.domain === 'jog'}">JOG</button><button type="button" data-nj-domain="point-race" aria-pressed="${mode.domain === 'point-race'}">POINT / RACE</button></div></div>${paired ? '' : `<div><p>指標</p><div class="nj-map-mode-controls" role="group" aria-label="マップの指標"><button type="button" data-nj-metric="pace-distance" aria-pressed="${mode.metric === 'pace-distance'}">ペース × 平均距離</button><button type="button" data-nj-metric="cadence-stride" aria-pressed="${mode.metric === 'cadence-stride'}">ピッチ × ストライド</button></div></div>`}</div></div><div class="nj-map-interpretation nj-map-lead"><p>${esc(copy.mapDisclaimer)}</p></div>`;
     const mapClose = (live) => `</div>${crossDiscovery()}<span class="nj-running-live" aria-live="polite">${live}</span></section>`;
     const fallbackMarkup = (shown) => {
@@ -481,7 +441,6 @@ function createJourneyRunning(root, data, api) {
       mapSelectionWasMobile = false;
       return;
     }
-    // 吹き出しは 1 つだけ作り、指した地図の中へ移す（showTooltip）
     const tooltipHome = drawn.find((pane) => pane.positions).shown;
     const paneMarkup = ({ shown, positions }, index) => {
       if (!positions) return fallbackMarkup(shown);
@@ -502,16 +461,38 @@ function createJourneyRunning(root, data, api) {
     const mapsMarkup = paired
       ? `<div class="nj-map-pair">${drawn.map((pane, index) => `<section class="nj-map-pane" aria-labelledby="nj-map-pane-title-${index + 1}"><h3 class="nj-map-pane-title" id="nj-map-pane-title-${index + 1}">${esc(metricTitle(pane.shown))}</h3>${paneMarkup(pane, index)}</section>`).join('')}</div>`
       : paneMarkup(drawn[0], 0);
-    mount.innerHTML = `${mapOpen}${mapsMarkup}<div class="nj-map-mobile-selection" aria-live="polite">${mapMobileSelectionMarkup()}</div><div class="nj-map-interpretation nj-map-more"><p>${esc(mapScopeNote(mode))}</p><p>${esc(copy.mapRelativeNote)}</p>${modes.some((shown) => shown.metric === 'cadence-stride') ? `<p>${esc(cadenceNote)}</p>` : ''}${mode.domain === 'point-race' ? '<p>' + esc(copy.pointRace) + '</p>' : ''}</div>${mapClose(paired ? `${domainTitle(mode)}の2つのマップ（ペース × 平均距離、ピッチ × ストライド）を表示しています。` : `${esc(mode.label)}を表示しています。`)}`;
+    mount.innerHTML = `${mapOpen}${mapsMarkup}<div class="nj-map-mobile-selection" aria-live="polite">${mapMobileSelectionMarkup()}</div><div class="nj-map-interpretation nj-map-more"><p>${esc(mapScopeNote(mode))}</p><p>${esc(copy.mapRelativeNote)}</p>${modes.some((shown) => shown.metric === 'cadence-stride') ? `<p>${esc(cadenceNote)}</p>` : ''}${mode.domain === 'point-race' ? '<p>' + esc(copy.pointRace) + '</p>' : ''}</div>${mapClose(drawn.every((pane) => pane.positions) && paired ? `${domainTitle(mode)}の2つのマップ（ペース × 平均距離、ピッチ × ストライド）を表示しています。` : `${esc(tooltipHome.label)}を表示しています。`)}`;
     mapSelectionWasMobile = mobileMapSelectionVisible();
     syncMapMarkerSemantics();
     suppressRestoredTooltip = false;
     const scrolls = Array.from(mount.querySelectorAll('.nj-map-scroll'));
     const scroll = scrolls[0];
     const mapBook = mount.querySelector('.nj-map-book');
-    const fitMap = () => { if (mapBook) mapBook.dataset.mapOverflow = String(scrolls.some((box) => box.scrollWidth > box.clientWidth + 1)); };
+    const mapScale = (box) => (box.clientWidth < 1280 && box.clientWidth >= 1127 ? (box.clientWidth - 1) / 1280 : 1);
+    const fitMap = () => {
+      scrolls.forEach((box) => {
+        const scale = mapScale(box);
+        if (scale === 1) { box.removeAttribute('data-map-scaled'); box.style.removeProperty('--nj-map-scale'); }
+        else { box.dataset.mapScaled = 'true'; box.style.setProperty('--nj-map-scale', String(scale)); }
+        const fits = box.scrollWidth <= box.clientWidth + 1;
+        if (!fits && box.dataset.mapFits === 'true') {
+          const here = box.querySelector('[data-nj-map-shoe]:focus') || box.querySelector('[data-nj-map-shoe][aria-current="true"]');
+          box.scrollLeft = here ? Number(here.dataset.mapX) + 80 - box.clientWidth / 2 : (box.scrollWidth - box.clientWidth) / 2;
+        }
+        box.dataset.mapFits = String(fits);
+      });
+      if (mapBook) mapBook.dataset.mapOverflow = String(scrolls.some((box) => box.dataset.mapFits !== 'true'));
+      if (state.tooltipId) positionTooltip(markerFor(state.tooltipId,tooltipPane));
+    };
     fitMap();
-    if (window.ResizeObserver) { const observer = new ResizeObserver(fitMap); scrolls.forEach((box) => observer.observe(box)); }
+    let width = 0, widthBefore = 0, widthAt = 0;
+    const watchWidth = () => {
+      const now = performance.now(), next = scroll.clientWidth, bounced = next === widthBefore && next > width && next - width <= 20 && now - widthAt < 100;
+      widthBefore = width; width = next; widthAt = now;
+      if (!bounced || scroll.dataset.mapFits !== 'true') fitMap();
+    };
+    const mapToolbar = mount.querySelector('.nj-map-toolbar');
+    if (window.ResizeObserver && mapToolbar) new ResizeObserver(watchWidth).observe(mapToolbar);
     scrolls.forEach((box) => box.addEventListener('scroll', () => { if (state.tooltipId) positionTooltip(markerFor(state.tooltipId,tooltipPane)); scheduleDetailReturnScrollCapture(); api.persistState?.(); }, { passive: true }));
     mapFrame = requestAnimationFrame(() => {
       if (!mount.contains(scroll)) return;
@@ -527,18 +508,15 @@ function createJourneyRunning(root, data, api) {
     const markers = Array.from(mount.querySelectorAll('[data-nj-map-shoe]')).filter((marker) => marker.dataset.njMapShoe === id);
     return markers.find((marker) => paneOf(marker) === pane) || markers[0];
   }
-  // 履歴の位置復元が終わったあと、明示的な靴だけを選ぶ。通常の地図では呼ばない。
   function restoreMapSelection(reveal) {
     if (state.route.page !== 'map' || !state.selected || mount.hidden) return;
     const marker = markerFor(state.selected);
     if (!marker) return;
     if (reveal) marker.scrollIntoView({block:'center',inline:'center',behavior:'instant'});
-    // 吹き出しは、靴のページから来たとき（地図の位置が決まっていないとき）だけ出す。戻ってきたときは青い枠だけ（2026-12-20 報告_205 追記 1 の 4）
     if (reveal && !mobileMapSelectionVisible()) showTooltip(state.selected,true);
   }
   function cancelTooltipHide() { if (tooltipHideTimer) clearTimeout(tooltipHideTimer); tooltipHideTimer = null; }
   function cancelTooltipSwitch() { if (tooltipSwitchTimer) clearTimeout(tooltipSwitchTimer); tooltipSwitchTimer = null; }
-  // 靴のページから開いたときの吹き出し（選んだ靴を留めた形）は、ほかの点に乗せる・フォーカスが移ると、その点の吹き出しに替わる（留めるのは開いた直後に消えないため）。2026-12-20 全体監査の報告_205 の知っておく 1
   function tooltipOpenFor(id) { return !state.pinned || (Boolean(state.selected) && state.tooltipId === state.selected && (id !== state.selected || mapPane !== tooltipPane)); }
   function requestTooltip(id) {
     if (!state.tooltipId || state.tooltipId === id) { cancelTooltipSwitch(); showTooltip(id,false); return; }
@@ -546,7 +524,6 @@ function createJourneyRunning(root, data, api) {
     const marker = markerFor(id);
     tooltipSwitchTimer = setTimeout(() => {
       tooltipSwitchTimer = null;
-      // 2026-12-19 全体監査の報告_198 の知っておく 1：待ちの間にスマホの幅（下の選んだ靴の欄が出る幅）へ変わったら出さない（点はリンクの印のまま）
       if (marker?.matches(':hover') && !mobileMapSelectionVisible()) showTooltip(id,false);
     }, 90);
   }
@@ -567,7 +544,6 @@ function createJourneyRunning(root, data, api) {
     syncMapMarkerSemantics();
   }
   function closeTooltip() {
-    // 選んだ靴の吹き出しを閉じるときだけ、選びも外す。ほかの靴の吹き出しは、その吹き出しだけを閉じる（2026-12-20 報告_205 追記 1 の 2）
     if (state.selected && state.tooltipId === state.selected) { clearMapSelection(); return; }
     const id = state.tooltipId;
     const pane = tooltipPane;
@@ -586,15 +562,15 @@ function createJourneyRunning(root, data, api) {
     api.stateChange({page:'map',mode:state.mode,usage:Array.from(state.usage),sort:state.sort},{replace:true,focusKey:back,returnFocus:back});
   }
   function showTooltip(id, pinned = false) {
-    const mode = paneMode();
-    const item = mode.items.find((candidate) => candidate.id === id);
     const marker = markerFor(id);
+    const mode = maps.find((candidate) => candidate.id === paneOf(marker)) || paneMode();
+    const item = mode.items.find((candidate) => candidate.id === id);
     const tooltip = mount.querySelector('.nj-map-tooltip');
     const field = marker?.closest('.nj-map-field');
     if (!item || !marker || !tooltip || !field) return;
     if (tooltip.parentElement !== field) field.append(tooltip);
     tooltip.dataset.metric = mode.metric;
-    cancelTooltipHide();cancelTooltipSwitch(); state.tooltipId = id; state.pinned = pinned; tooltipPane = mode.id;
+    cancelTooltipHide();cancelTooltipSwitch(); state.tooltipId = id; state.pinned = pinned; mapPane = tooltipPane = mode.id;
     tooltip.hidden = false;
     tooltip.innerHTML = mapCardMarkup(shoeById.get(id),item,mode,'nj-map-tooltip-title','data-nj-close-tooltip');
     mount.querySelectorAll('[data-nj-map-shoe]').forEach((candidate) => { const active = candidate.dataset.njMapShoe === id; candidate.removeAttribute('aria-pressed'); candidate.dataset.tooltipActive = String(active); });
@@ -612,6 +588,7 @@ function createJourneyRunning(root, data, api) {
     const safe = { left:Math.max(mapRect.left,scrollRect.left,8)-mapRect.left, right:Math.min(mapRect.right,scrollRect.right,innerWidth-8)-mapRect.left, top:Math.max(mapRect.top,scrollRect.top,8)-mapRect.top, bottom:Math.min(mapRect.bottom,scrollRect.bottom,innerHeight-8)-mapRect.top };
     tooltip.style.maxWidth = `${Math.max(160,safe.right-safe.left)}px`; tooltip.style.maxHeight = `${Math.max(120,safe.bottom-safe.top)}px`;
     const tooltipRect = tooltip.getBoundingClientRect(); const width = tooltipRect.width; const height = tooltipRect.height;
+    const scale = mapRect.width / field.offsetWidth || 1;
     const local = { left:markerRect.left-mapRect.left, right:markerRect.right-mapRect.left, top:markerRect.top-mapRect.top, bottom:markerRect.bottom-mapRect.top };
     const gap = 14; const primaryX=(markerRect.left+markerRect.right)/2<innerWidth/2?'right':'left'; const primaryY=(markerRect.top+markerRect.bottom)/2<innerHeight/2?'below':'above';
     const combinations=[{x:primaryX,y:primaryY},{x:primaryX==='right'?'left':'right',y:primaryY},{x:primaryX,y:primaryY==='below'?'above':'below'},{x:primaryX==='right'?'left':'right',y:primaryY==='below'?'above':'below'}];
@@ -620,7 +597,7 @@ function createJourneyRunning(root, data, api) {
     const candidates=combinations.map((candidate,index)=>{const left=candidate.x==='right'?local.right+gap:local.left-width-gap;const top=candidate.y==='below'?local.bottom+gap:local.top-height-gap;const box={...candidate,left,top,right:left+width,bottom:top+height,index};return {...box,fits:left>=safe.left&&box.right<=safe.right&&top>=safe.top&&box.bottom<=safe.bottom,markerOverlap:rectsOverlap(box,local),endpointOverlap:endpoints.filter((endpoint)=>rectsOverlap(box,endpoint)).length,otherMarkerOverlap:otherMarkers.filter((other)=>rectsOverlap(box,other)).length};});
     let chosen=candidates.filter((candidate)=>candidate.fits&&!candidate.markerOverlap).sort((a,b)=>a.endpointOverlap-b.endpointOverlap||a.otherMarkerOverlap-b.otherMarkerOverlap||a.index-b.index)[0];
     if(!chosen){const fallback=candidates.find((candidate)=>!candidate.markerOverlap)||candidates[0];const left=Math.min(Math.max(fallback.left,safe.left),Math.max(safe.left,safe.right-width));const top=Math.min(Math.max(fallback.top,safe.top),Math.max(safe.top,safe.bottom-height));const bounded={...fallback,left,top,right:left+width,bottom:top+height};const alternatives=[{...bounded,left:local.right+gap,right:local.right+gap+width},{...bounded,left:local.left-width-gap,right:local.left-gap},{...bounded,top:local.bottom+gap,bottom:local.bottom+gap+height},{...bounded,top:local.top-height-gap,bottom:local.top-gap}].filter((candidate)=>candidate.left>=safe.left&&candidate.right<=safe.right&&candidate.top>=safe.top&&candidate.bottom<=safe.bottom&&!rectsOverlap(candidate,local)).map((candidate)=>({...candidate,endpointOverlap:endpoints.filter((endpoint)=>rectsOverlap(candidate,endpoint)).length,otherMarkerOverlap:otherMarkers.filter((other)=>rectsOverlap(candidate,other)).length})).sort((a,b)=>a.endpointOverlap-b.endpointOverlap||a.otherMarkerOverlap-b.otherMarkerOverlap);chosen=rectsOverlap(bounded,local)&&alternatives.length?alternatives[0]:bounded;}
-    tooltip.style.left=`${chosen.left}px`;tooltip.style.top=`${chosen.top}px`;tooltip.style.visibility='visible';
+    tooltip.style.left=`${chosen.left/scale}px`;tooltip.style.top=`${chosen.top/scale}px`;tooltip.style.visibility='visible';
   }
   function openMapShoeDetail(id) {
     const mode = mapMode();
@@ -664,15 +641,12 @@ function createJourneyRunning(root, data, api) {
       cancelDetailReturnScrollCapture();
       state.detailReturnScroll = captureDetailReturnScroll();
     };
-    // 2 つの地図が並ぶとき：いま指している・フォーカスのある地図を、下の決まりより先に覚える
     const rememberMapPane = (event) => { const pane = paneOf(event.target.closest?.('[data-nj-map-shoe],.nj-map-tooltip')); if (pane) mapPane = pane; };
     ['pointerover','pointermove','pointerdown','focusin','keydown','click'].forEach((type) => mount.addEventListener(type,rememberMapPane,true));
-    // 幅 2,800px をまたいだら、1 つ ⇄ 2 つに組み直す（選んだ靴・フォーカスはそのまま）
     const rebuildMaps = () => {
       if (state.route.page !== 'map' || mount.hidden) return;
       const active = document.activeElement;
       const inside = Boolean(active) && active !== mount && mount.contains(active);
-      // 吹き出し・下の選んだ靴の欄の中に居たときは、その靴の点へ。無くなる指標のボタンに居たときは、用途のボタンへ
       const shoeId = !inside ? null : active.matches('[data-nj-map-shoe]') ? active.dataset.njMapShoe : active.closest('.nj-map-tooltip,.nj-map-mobile-selection') ? state.tooltipId || state.selected : null;
       const same = !inside || shoeId ? '' : active.matches('.nj-map-scroll') ? '.nj-map-scroll' : active.dataset.njTo ? `[data-nj-to="${active.dataset.njTo}"]` : active.dataset.njRoute ? `[data-nj-route="${active.dataset.njRoute}"]` : `[data-nj-domain="${active.dataset.njDomain || mapMode().domain}"]`;
       renderMap({ ...state.route });
@@ -710,7 +684,6 @@ function createJourneyRunning(root, data, api) {
       else if(target.dataset.njRemoveUsage){const usage=Array.from(state.usage).filter((tag)=>tag!==target.dataset.njRemoveUsage);api.stateChange({page:'gallery',usage,sort:state.sort},{focusKey:`usage:${target.dataset.njRemoveUsage}`,revealFocus:true,returnFocus:`remove-usage:${target.dataset.njRemoveUsage}`});}
     });
     mount.addEventListener('toggle',(event)=>{ if(event.target.matches&&event.target.matches('[data-nj-controls]')) controlsOpen=event.target.open; },true);
-    // 2026-12-19 Codex レビュー（12/10）の 3：スマホの幅で絞り込みを閉じたまま PC の幅に広げると、開くボタンが消えて中身も出なくなるので、PC の幅になったら開く
     const controlsFoldQuery = window.matchMedia('(max-width: 760px)');
     const openControlsOnWide = (event) => { if (event.matches) return; const fold = mount.querySelector('[data-nj-controls]'); if (fold && !fold.open) fold.open = true; };
     if (controlsFoldQuery.addEventListener) controlsFoldQuery.addEventListener('change', openControlsOnWide); else if (controlsFoldQuery.addListener) controlsFoldQuery.addListener(openControlsOnWide);
@@ -734,14 +707,11 @@ function createJourneyRunning(root, data, api) {
   }
   addEventListener('keydown',(event)=>{
     if(state.route.page!=='map'||event.key!=='Escape'||event.defaultPrevented||mount.hidden)return;
-    // 地図の中か、どこにもフォーカスが無いとき（宛先は body。body が無いなどの場面では html）
     const inMap=mount.contains(event.target)||event.target===document.body||event.target===document.documentElement;
-    // ヘッダーやフッターにフォーカスがあるときは、吹き出しだけを閉じ、選びとフォーカスはそのままにする（2026-12-22 報告_205 追記 4 の 2・3）
     if(state.tooltipId){event.preventDefault();if(inMap)closeTooltip();else{suppressTooltipReopen();hideTooltip();}}
     else if(state.selected&&inMap){event.preventDefault();clearMapSelection();}
   });
   addEventListener('scroll',scheduleDetailReturnScrollCapture,{passive:true});
-  // 2026-12-03 見直し（見本 1）：スマホの「↑ 上へ」は 1 画面ほど（画面の高さの 9 割）下へ動いてから出す。出し入れは CSS の [data-nj-shown]
   function syncToTop(){const button=mount&&mount.querySelector('.nj-to-top');if(button)button.toggleAttribute('data-nj-shown',window.scrollY>window.innerHeight*0.9);}
   addEventListener('scroll',syncToTop,{passive:true});
   addEventListener('resize',syncToTop,{passive:true});
@@ -847,7 +817,6 @@ function createJourneyRunning(root, data, api) {
     if (route.page === 'map') {
       const selected = params.get('selected') || params.get('inspect');
       if (shoeIds.has(selected)) route.selected = selected;
-      // shoe= は詳細の「マップで位置を見る」専用。従来の一時的な selected/inspect とは区別する。
       const mapShoe = params.get('shoe');
       const mode = data.maps.find((candidate) => candidate.id === route.mode);
       if (mode?.metric === 'pace-distance' && mode.items.some((item) => item.id === mapShoe)) route.mapShoe = mapShoe;
@@ -966,6 +935,7 @@ function createJourneyRunning(root, data, api) {
     if (route.page === 'about') return 'フルマラソン33回完走、自己ベスト3:13:12。長期ランニングデータとPython・AI協働を起点に、分析と可視化を続けるtsubotti63のプロフィールです。';
     if (route.page === 'shoe') {
       const shoe = data.shoes.find((item) => item.id === route.shoeId);
+      if (shoe && (shoe.totalKm == null || shoe.runCount == null)) return `${shoe.name}の実走記録。走行データは次の更新から掲載します。`;
       return shoe ? `${shoe.name}の実走記録。総距離${new Intl.NumberFormat('ja-JP',{minimumFractionDigits:1,maximumFractionDigits:1}).format(shoe.totalKm)} km、${shoe.runCount}回の走行データ、用途、ペース${shoe.myImpression?.text && !shoe.myImpression.pending ? '、履いた感想' : ''}を掲載しています。` : 'シューズの実走記録。';
     }
     if (route.page === 'gallery' || route.page === 'map') return '実際に走った49足を、写真・用途・走行記録・4つの相対位置マップからたどるShoes Museumです。';
@@ -1005,7 +975,7 @@ function createJourneyRunning(root, data, api) {
   }
   function currentMapScroll() { return root.querySelector('.nj-map-scroll')?.scrollLeft || 0; }
   function historyRecord(route, options = {}) {
-    return {version:2,navigationIdentity,entryId:options.entryId || globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`,route:{...route},scrollY:options.scrollY ?? 0,mapScroll:options.mapScroll === null ? null : options.mapScroll ?? 0,focusKey:options.focusKey ?? null,internalParent:Boolean(options.internalParent)};
+    return {version:2,navigationIdentity,entryId:options.entryId || globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`,route:{...route},scrollY:options.scrollY ?? 0,mapScroll:options.mapScroll === null ? null : options.mapScroll ?? 0,focusKey:options.focusKey ?? null,readOn:Boolean(options.readOn),moreOpen:options.moreOpen ?? null,internalParent:Boolean(options.internalParent)};
   }
   function currentIdentityRecord(candidate, route) {
     if (candidate?.navigationIdentity === navigationIdentity) return candidate;
@@ -1014,16 +984,24 @@ function createJourneyRunning(root, data, api) {
       scrollY:Number(candidate?.scrollY) || 0,
       mapScroll:candidate && Object.hasOwn(candidate,'mapScroll') ? candidate.mapScroll : 0,
       focusKey:candidate?.focusKey ?? null,
+      readOn:Boolean(candidate?.readOn),
+      moreOpen:candidate?.moreOpen ?? null,
       internalParent:Boolean(candidate?.internalParent),
     });
   }
-  // 2026-12-19 iPhone の Safari は history.pushState・replaceState を 30 秒に 100 回までにしていて、超えると SecurityError を出す。
-  // 前は画面を送るたび・地図を動かすたびに 1 コマごとに位置を書き換えていたので（2 秒で約 120 回）、上限を超えたあと 30 秒ほど、
-  // リンクを押しても切り替えが止まった（本人 12/19「押しても次に進まず、何回か押したら進む」「しばらく見たあとも」→「A 作る」）。
-  // 位置の書き換えは、失敗しても先へ進める（書けなかったときは、その回の位置の保存だけを飛ばす）
   function replaceHistorySafely(state, url) {
     try { history.replaceState(state, '', url); return true; } catch { return false; }
   }
+  function outsideViewport(element) {
+    const rect = element.getBoundingClientRect();
+    return rect.bottom <= 0 || rect.top >= innerHeight || rect.right <= 0 || rect.left >= innerWidth;
+  }
+  function hasReadOn(key) {
+    const selector = selectorForFocus(key);
+    const target = selector && root.querySelector(selector);
+    return Boolean(target) && outsideViewport(target);
+  }
+  function moreLists() { return Array.from(root.querySelectorAll('[data-route-view]:not([hidden]) .ns-note-more')); }
   function saveCurrent(focusKeyValue, viewportSnapshot = null) {
     if (!currentRoute) return;
     if (stateSaveFrame) clearTimeout(stateSaveFrame);
@@ -1035,12 +1013,13 @@ function createJourneyRunning(root, data, api) {
       scrollY:Number.isFinite(viewportSnapshot?.scrollY) ? viewportSnapshot.scrollY : window.scrollY,
       mapScroll:Number.isFinite(viewportSnapshot?.mapScroll) ? viewportSnapshot.mapScroll : currentMapScroll(),
     };
-    if (focusKeyValue !== undefined) record.focusKey = focusKeyValue;
+    if (focusKeyValue !== undefined) { record.focusKey = focusKeyValue; record.readOn = false; }
+    else record.readOn = hasReadOn(prior.focusKey);
+    record.moreOpen = moreLists().map((more) => more.open);
     replaceHistorySafely({...history.state,tdh:record},href(currentRoute));
   }
   function queueCurrentSave() {
     if (!currentRoute) return;
-    // 送るのが止まってから 250ms 後に 1 回だけ書く（前は 1 コマごと。動かしている間は書かない）
     if (stateSaveFrame) clearTimeout(stateSaveFrame);
     stateSaveFrame = setTimeout(() => { stateSaveFrame = 0; saveCurrent(); }, 250);
   }
@@ -1056,7 +1035,6 @@ function createJourneyRunning(root, data, api) {
     if (key === 'reset:empty') return '.nj-running-empty [data-nj-reset]';
     if (typeof key !== 'string') return null;
     if (key.startsWith('card:')) return `.nj-shoe-card[data-shoe-id="${CSS.escape(key.slice(5))}"] .nj-shoe-card-link`;
-    // 地図が 2 つ並ぶとき（幅 2,800px 以上）、点には「@地図の id」が付く（running.js の paneKey）
     if (key.startsWith('marker:')) { const [shoeId, pane] = key.slice(7).split('@'); return `${pane ? `[data-nj-map-pane="${CSS.escape(pane)}"] ` : ''}[data-nj-map-shoe="${CSS.escape(shoeId)}"]`; }
     if (key.startsWith('mobile-map:')) return `.nj-map-mobile-selection [data-nj-to="shoe"][data-nj-shoe="${CSS.escape(key.slice(11))}"]`;
     if (key.startsWith('tooltip-detail:')) return `.nj-map-tooltip [data-nj-to="shoe"][data-nj-shoe="${CSS.escape(key.slice(15))}"]`;
@@ -1085,7 +1063,6 @@ function createJourneyRunning(root, data, api) {
       const rect = element.getBoundingClientRect();
       return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0;
     };
-    // 2 つ並んだ地図から移ったあとに窓を狭めて、その地図が無くなっていたとき
     if (!visible(target) && key?.startsWith('marker:') && key.includes('@')) target = root.querySelector(selectorForFocus(key.split('@')[0]));
     if (!visible(target) && key?.startsWith('mobile-map:')) { target = root.querySelector(`[data-nj-map-shoe="${CSS.escape(key.slice(11))}"]`); reveal = true; }
     if (!visible(target)) {
@@ -1108,6 +1085,7 @@ function createJourneyRunning(root, data, api) {
       if (currentRoute !== restoringRoute) return;
       const requestedFocus = focusOverride ?? record?.focusKey ?? pendingFocus;
       if (requestedFocus && pendingFocus && pendingFocus !== requestedFocus) pendingFocus = null;
+      if (record?.moreOpen) moreLists().forEach((more,index) => { if (record.moreOpen[index]) more.open = true; });
       const focusTarget = focusByKey(requestedFocus,false);
       const mapScroll = root.querySelector('.nj-map-scroll');
       if (mapScroll && Number.isFinite(record?.mapScroll)) mapScroll.scrollLeft = record.mapScroll;
@@ -1116,11 +1094,7 @@ function createJourneyRunning(root, data, api) {
         if (currentRoute !== restoringRoute) return;
         if (mapScroll && Number.isFinite(record?.mapScroll)) mapScroll.scrollLeft = record.mapScroll;
         window.scrollTo({top:Number(record?.scrollY) || 0,left:0,behavior:'instant'});
-        if (focusTarget) {
-          const rect = focusTarget.getBoundingClientRect();
-          const outsideViewport = rect.bottom <= 0 || rect.top >= innerHeight || rect.right <= 0 || rect.left >= innerWidth;
-          if (revealFocus || outsideViewport) focusTarget.scrollIntoView({block:'nearest',inline:'nearest'});
-        }
+        if (focusTarget && (revealFocus || (!record?.readOn && outsideViewport(focusTarget)))) focusTarget.scrollIntoView({block:'nearest',inline:'nearest'});
         if (currentRoute.page === 'map' && currentRoute.mapShoe) running.restoreMapSelection(record?.mapScroll === null);
         resetQuick();
       });
@@ -1130,12 +1104,9 @@ function createJourneyRunning(root, data, api) {
     const samePage = next.page === currentRoute.page;
     const sameUrl = href(next) === href(currentRoute);
     if (sameUrl) {
-      // いま居るページの行き先（帯・フッター）を押したときも、動いた分は、本人が送った動きに数えない
-      // 頭へ戻したときは、履歴の印も見出しに替える（前に見ていた靴の印が残ると、進む → 戻る で、その靴の所まで送られる）
       if (options.focusKey) { focusByKey(options.focusKey,options.revealFocus); if (options.toTop) { window.scrollTo(0,0); saveCurrent(options.focusKey); } resetQuick(); }
       return;
     }
-    // 前後の靴へ移るときは履歴を積まずに置き換える（「一覧へ戻る」が前の靴ではなく一覧に戻るように。2026-10-24）
     const replace = Boolean(options.replace);
     const inheritedParent = Boolean(history.state?.tdh?.internalParent);
     if (!replace) saveCurrent(options.returnFocus,options.returnSnapshot);
@@ -1147,8 +1118,6 @@ function createJourneyRunning(root, data, api) {
       if (replace) history.replaceState({...history.state,tdh:record},'',href(currentRoute));
       else history.pushState({...history.state,tdh:record},'',href(currentRoute));
     } catch {
-      // 履歴を書き換えられないとき（Safari の上限など）は、ふつうのページの読み込みで同じ住所へ移る（押せば必ず進む）。
-      // 読み込む前に currentRoute を元に戻す（離れるときの保存〔pagehide の saveCurrent〕が、前のページの履歴を次のページの住所で上書きしないように。全体監査の報告_200 のすすめ 2）
       const target = href(currentRoute);
       currentRoute = routeBefore;
       location.assign(target);
@@ -1179,7 +1148,6 @@ function createJourneyRunning(root, data, api) {
     },
     imageSet(id) {
       const item = images[id];
-      // 2026-12-03 見直し（見本 1・3-4）：スマホは写真の枠が 88px なので 91px（400px の webp を選ぶ）。PC は写真の幅の式に 3% 足した
       return item?.galleryDisplay800 ? {srcset:`${item.galleryDisplay400} 400w, ${item.galleryDisplay800} 800w, ${item.gallery} 1600w`,sizes:'(max-width:760px) 91px, (max-width:835px) calc((91vw - 104px) / 2 * 1.03), (max-width:1208px) calc((91vw - 168px) / 3 * 1.03), (max-width:1599px) calc((91vw - 208px) / 4 * 1.03), 360px'} : null;
     },
     href,
@@ -1209,7 +1177,6 @@ function createJourneyRunning(root, data, api) {
     if (route.page === 'about') return 'Home / About';
     return 'Home';
   }
-  // パンくずの最後以外を押せるリンクにする（2026-10-23。履歴を戻るだけの「← 戻る」はやめた）
   const crumbRoutes = {Home:'home',Running:'gallery',Development:'development',About:'about'};
   function breadcrumbHtml(text) {
     const parts = text.split(' / ');
@@ -1217,7 +1184,6 @@ function createJourneyRunning(root, data, api) {
       ? `<a href="${escape(href({page:crumbRoutes[part]}))}" data-nj-route="${crumbRoutes[part]}">${escape(part)}</a>`
       : `<span aria-current="page">${escape(part)}</span>`).join(' / ');
   }
-  // 動線 F（2026-12-22）：長いページの途中でも、上へ少し送ると、上の 4 つの行き先（靴のページでは戻る道も）が画面の上に出てくる。下へ送ると隠れる
   const siteHeader = root.querySelector('.nj-site-header');
   const quick = document.createElement('div');
   quick.className = 'nj-quick';
@@ -1226,10 +1192,8 @@ function createJourneyRunning(root, data, api) {
   siteHeader.after(quick);
   const quickMove = {last:0,turn:0,up:false};
   function showQuick(shown) { quick.toggleAttribute('data-nj-shown',shown); }
-  // ページを移った・元の位置に戻したときの動きは、本人が送った動きに数えない
   function resetQuick() { quickMove.last = quickMove.turn = window.scrollY; quickMove.up = false; showQuick(false); }
   function syncQuick() {
-    // 端でのはね返りを「上へ送った」と取り違えないよう、ページの中の位置に収める
     const y = Math.min(Math.max(0,window.scrollY),Math.max(0,document.documentElement.scrollHeight - innerHeight));
     if (y === quickMove.last) return;
     const up = y < quickMove.last;
@@ -1240,8 +1204,6 @@ function createJourneyRunning(root, data, api) {
     else if (!up && y - quickMove.turn > 12) showQuick(false);
   }
   addEventListener('scroll',syncQuick,{passive:true});
-  // キーボードで移った先が帯の下に隠れるときは、帯を引っ込める
-  // フォーカスに合わせてページが上へ動くと、そのあとで帯が出るので、1 コマあとにもう一度見る
   root.addEventListener('focusin',(event) => {
     if (quick.contains(event.target)) return;
     const clear = () => { if (event.target.getBoundingClientRect().top < quick.offsetHeight) resetQuick(); };
@@ -1257,12 +1219,10 @@ function createJourneyRunning(root, data, api) {
     root.dataset.page = currentRoute.page;
     root.dataset.style = chosenStyle();
     const activeView = ['gallery','shoe','map'].includes(currentRoute.page) ? 'running' : currentRoute.page === 'writing' ? 'development' : currentRoute.page;
-    // Development の横ナビ（Development｜Writing）と見出し（2026-10-23）
     root.querySelectorAll('.nj-dev-subnav [data-nj-route]').forEach((anchor) => { if (anchor.dataset.njRoute === currentRoute.page) anchor.setAttribute('aria-current','page'); else anchor.removeAttribute('aria-current'); });
     const devTitle = root.querySelector('.ns-development .ns-heading h1');
     if (devTitle && activeView === 'development') devTitle.firstChild.textContent = currentRoute.page === 'writing' ? 'Writing' : 'Development';
     root.querySelectorAll('[data-route-view]').forEach((view) => { view.hidden = view.dataset.routeView !== activeView; });
-    // Running の横ナビ（Shoes Museum｜Running Notes）。一覧・マップ・記事のページで出す（シューズ 1 足のページでは出さない）
     const subnav = root.querySelector('[data-running-subnav]');
     subnav.hidden = !['gallery','map','notes'].includes(currentRoute.page);
     subnav.querySelectorAll('[data-nj-route]').forEach((anchor) => {
@@ -1299,7 +1259,6 @@ function createJourneyRunning(root, data, api) {
     item.innerHTML = `<span>${String(development.articles.length-index).padStart(2,'0')}</span><div><h3>${escape(article.title)}&nbsp;<span aria-hidden="true">↗</span></h3>${article.date ? `<time datetime="${escape(article.date)}">${escape(article.date)}</time>` : ''}</div>`;
     writingContainer.append(item);
   });
-  // Zenn も note と同じく 5 本まで見せ、残りは「もっと見る」（2026-10-23）
   const zennItems = [...writingContainer.querySelectorAll(':scope > .ns-article')];
   if (zennItems.length > 5) {
     const more = document.createElement('details'); more.className = 'ns-note-more';
@@ -1308,15 +1267,13 @@ function createJourneyRunning(root, data, api) {
     writingContainer.append(more);
   }
   writingContainer.querySelector('.ns-count').textContent = String(development.articles.length).padStart(2,'0');
-  // note の記事（Development と Running）。新しい順に 5 本まで見せ、残りは「もっと見る」で開く。
   const NOTE_VISIBLE = 5;
-  // 2026-12-22 広い画面（1,600px 以上）の Running Notes は、2 列にして全部の記事を見せる（列と、開いているときに「もっと見る」を隠すのは CSS）。狭くしたら、広い画面が開いた分だけ畳んだ形に戻す
   const wideNotesQuery = window.matchMedia('(min-width:1600px)');
   const keepOpenOnWide = (more) => {
     let openedByWidth = false;
     const sync = () => {
       if (wideNotesQuery.matches && !more.open) { more.open = true; openedByWidth = true; }
-      else if (!wideNotesQuery.matches && openedByWidth) { more.open = false; openedByWidth = false; }
+      else if (!wideNotesQuery.matches && openedByWidth && !more.contains(document.activeElement)) { more.open = false; openedByWidth = false; }
     };
     sync();
     if (wideNotesQuery.addEventListener) wideNotesQuery.addEventListener('change', sync); else if (wideNotesQuery.addListener) wideNotesQuery.addListener(sync);
@@ -1373,7 +1330,7 @@ function createJourneyRunning(root, data, api) {
     }
     if (event.target.closest('[data-nj-quick-back]')) { event.preventDefault(); back(null); return; }
     const link = event.target.closest('[data-nj-route]');
-    if (link && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); const returnFocus=routeLinkReturnFocus(link); transition({page:link.dataset.njRoute},{focusKey:'heading',revealFocus:true,returnFocus,toTop:true}); return; }   // toTop：いま居るページの行き先でも、ふつうのページと同じく頭へ戻る（見出しだけを画面の端に付けると、その上の行き来のボタンが隠れる）
+    if (link && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); const returnFocus=routeLinkReturnFocus(link); transition({page:link.dataset.njRoute},{focusKey:'heading',revealFocus:true,returnFocus,toTop:true}); return; }
   });
   function normalizeLegacyHashEntry() {
     const parsed = routeFromLocation();
@@ -1403,7 +1360,7 @@ function createJourneyRunning(root, data, api) {
   const previousInitialRecord = history.state?.tdh;
   const initialRecord = previousInitialRecord
     ? {...currentIdentityRecord(previousInitialRecord,currentRoute),route:{...currentRoute}}
-    : historyRecord(currentRoute,{scrollY:window.scrollY,mapScroll:currentRoute.page === 'map' ? null : 0,internalParent:false});
+    : historyRecord(currentRoute,{scrollY:window.scrollY,mapScroll:currentRoute.page === 'map' ? null : 0,focusKey:currentRoute.section ? `section:${currentRoute.section}` : null,internalParent:false});
   replaceHistorySafely({...history.state,tdh:initialRecord},href(currentRoute));
   render();
   restore(initialRecord,initial.route.section ? `section:${initial.route.section}` : undefined);
