@@ -1,7 +1,7 @@
 {
-  "source_commit": "5646d001a8af62d181b6561ad0ed1c09de1de495",
+  "source_commit": "0d1b09727f64958b57e8a916ab706a61e4d595f2",
   "assets": [
-    "index-Bf5s35NB.css"
+    "index-0TrGdixC.css"
   ],
   "kept_from_previous": [
     {
@@ -11,6 +11,10 @@
     {
       "file": "image-DxprlA4e.js",
       "until": "2026-12-24T01:00:00.000Z"
+    },
+    {
+      "file": "index-Bf5s35NB.css",
+      "until": "2026-12-24T02:00:00.000Z"
     },
     {
       "file": "index-Bslf5UKj.css",
