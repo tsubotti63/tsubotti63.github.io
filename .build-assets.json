@@ -1,21 +1,28 @@
 {
-  "source_commit": "a99fe3bd98b1a42c0b5e790f2037033cd4231718",
+  "source_commit": "5646d001a8af62d181b6561ad0ed1c09de1de495",
   "assets": [
-    "framework-XU8gKkFC.js",
-    "image-DxprlA4e.js",
-    "index-Bslf5UKj.css",
-    "index-DH58VkB0.js",
-    "layout-segment-context-B1pUIiso.js",
-    "link-BZQnsazb.js",
-    "query-D2V9OaoK.js",
-    "rolldown-runtime-S-ySWqyJ.js",
-    "router-DLcMsNA5.js",
-    "script-Ct_QWB65.js"
+    "index-Bf5s35NB.css"
   ],
   "kept_from_previous": [
     {
+      "file": "framework-XU8gKkFC.js",
+      "until": "2026-12-24T01:00:00.000Z"
+    },
+    {
+      "file": "image-DxprlA4e.js",
+      "until": "2026-12-24T01:00:00.000Z"
+    },
+    {
+      "file": "index-Bslf5UKj.css",
+      "until": "2026-12-24T01:00:00.000Z"
+    },
+    {
       "file": "index-CY4wokA6.css",
       "until": "2026-12-23T10:00:00.000Z"
+    },
+    {
+      "file": "index-DH58VkB0.js",
+      "until": "2026-12-24T01:00:00.000Z"
     },
     {
       "file": "index-qIau3jhq.css",
@@ -24,6 +31,30 @@
     {
       "file": "index-uDHoWsv8.css",
       "until": "2026-12-23T16:00:00.000Z"
+    },
+    {
+      "file": "layout-segment-context-B1pUIiso.js",
+      "until": "2026-12-24T01:00:00.000Z"
+    },
+    {
+      "file": "link-BZQnsazb.js",
+      "until": "2026-12-24T01:00:00.000Z"
+    },
+    {
+      "file": "query-D2V9OaoK.js",
+      "until": "2026-12-24T01:00:00.000Z"
+    },
+    {
+      "file": "rolldown-runtime-S-ySWqyJ.js",
+      "until": "2026-12-24T01:00:00.000Z"
+    },
+    {
+      "file": "router-DLcMsNA5.js",
+      "until": "2026-12-24T01:00:00.000Z"
+    },
+    {
+      "file": "script-Ct_QWB65.js",
+      "until": "2026-12-24T01:00:00.000Z"
     }
   ]
 }
