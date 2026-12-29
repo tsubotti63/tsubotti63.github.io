@@ -211,6 +211,7 @@ function createJourneyRunning(root, data, api) {
     const counts = [['TEMPO',item.tempoCount],['RACE',item.raceCount]].filter(([,count]) => count > 0).map(([name,count]) => `${name} ${count}件`).join('・');
     return counts ? note.replace('TEMPO・RACEの記録', `${counts}の記録`) : note.replace('件と、TEMPO・RACEの記録で', '件の記録で');
   }
+  function jogPace(shoe) { return maps.find((mode) => mode.domain === 'jog' && mode.metric === 'pace-distance')?.items.find((item) => item.id === shoe.id)?.pace || ''; }
   function detailAbout(shoe, hasImpression) {
     const sentences = String(copy.detailAbout || '').match(/[^。]+。/g) || [];
     const shown = sentences.filter((sentence) => {
@@ -218,7 +219,7 @@ function createJourneyRunning(root, data, api) {
       if (sentence.startsWith('「実走データの傾向」')) return hasProfiles(shoe);
       if (sentence.startsWith('POINT / RACE') || sentence.startsWith('判別できないINTERVAL')) return hasPointPace(shoe);
       return true;
-    });
+    }).map((sentence) => sentence.startsWith('全RUNNING平均ペース') && jogPace(shoe) ? `${sentence}JOG 平均ペースは、ジョグの記録だけの平均で、シューズマップのJOGと同じ数字です。` : sentence);
     return stepsNote(shown.join('')) + (recordedThrough ? `Garminの記録は、${dateText(recordedThrough)}までのものです。` : '');
   }
   function profileMarkup(shoe) {
@@ -267,7 +268,7 @@ function createJourneyRunning(root, data, api) {
     const returnLabel = route.from === 'map' && originMode ? `← ${domainTitle(originMode)}の${shownMapModes(originMode).length > 1 ? '' : metricTitle(originMode)}マップへ戻る` : '← 一覧へ戻る';
     const backTo = {label:returnLabel.replace(/^← /, ''),short:route.from === 'map' && originMode ? 'マップへ戻る' : '一覧へ戻る'};
     const returnText = route.from === 'map' && originMode ? `<span class="nj-back-full">${esc(returnLabel)}</span><span class="nj-back-short" aria-hidden="true">← マップへ戻る</span>` : esc(returnLabel);
-    mount.innerHTML = `<article class="nj-running-page nj-detail-page"><button type="button" class="nj-detail-back${route.from === 'map' && originMode ? ' nj-detail-back-map' : ''}" data-nj-back aria-label="${esc(returnLabel)}" title="${esc(returnLabel)}">${returnText}</button>${heading(shoe.name,'',markerNameHtml(shoe.name))}<div class="nj-running-book nj-detail-book"><div class="nj-running-rings" aria-hidden="true"><i></i><i></i><i></i></div><section class="nj-detail-identity"><figure class="nj-detail-photo-sheet">${photo(shoe, 'nj-detail-photo', false, 'detail')}${pbBadges(shoe)}<figcaption class="nj-visually-hidden">${esc(shoe.name)}の写真</figcaption></figure><div class="nj-detail-summary"><h2>用途と基本情報</h2>${(shoe.usageTags || []).length ? tags(shoe) : ''}${shoeMapLinks(shoe)}${shoeArticles(shoe)}<dl class="nj-identity-facts">${fact('開始日', dateLabel(shoe.startDate))}${fact('最終使用日', dateLabel(shoe.lastDate))}${fact('総距離', kmLabel(shoe.totalKm, ' km'))}${fact('総走行時間', hoursLabel(shoe.totalDurationSeconds))}${fact('ラン回数', countLabel(shoe.runCount))}${fact('全RUNNING平均ペース', paceLabel(shoe.paceAllSeconds))}${fact('平均距離', kmLabel(shoe.avgKm, ' km/回'))}</dl></div></section>${pending || !impression ? '' : `<section class="nj-record-section"><h2>履いた感想</h2><p class="nj-source-paragraph">${esc(impression)}</p><p class="nj-record-disclaimer">${esc(copy.impressionDisclaimer)}</p></section>`}<section class="nj-record-section"><h2>実走データの傾向</h2>${profileMarkup(shoe)}${hasProfiles(shoe) ? `<p class="nj-record-disclaimer">${esc(String(copy.profileDisclaimer || '').replace('私の記録範囲で', `${dateText(profileThrough)}までの私の記録の範囲で`))}</p>` : ''}</section><section class="nj-record-section nj-metrics-section"><h2>実走指標</h2><dl class="nj-detail-metric-grid">${fact('ピッチ（ケイデンス）', stepsLabel(extra.cadence))}${fact('ストライド', kmLabel(extra.stride, ' cm'))}${fact('接地時間', kmLabel(extra.gct, ' ms'))}${hasPointPace(shoe) ? fact('POINT / RACE 実効ペース', shoe.pacePoint) : ''}</dl>${hasPointPace(shoe) ? `<p class="nj-pace-method-note">${esc(paceMethodNote(shoe))}</p>` : ''}</section>${usageMarkup(shoe)}${contextMarkup(shoe)}<section class="nj-record-section"><h2>このページのデータについて</h2><p class="nj-source-paragraph">${esc(detailAbout(shoe,Boolean(impression) && !pending))}</p></section></div>${neighborNav(shoe,backTo)}${crossDiscovery()}</article>`;
+    mount.innerHTML = `<article class="nj-running-page nj-detail-page"><button type="button" class="nj-detail-back${route.from === 'map' && originMode ? ' nj-detail-back-map' : ''}" data-nj-back aria-label="${esc(returnLabel)}" title="${esc(returnLabel)}">${returnText}</button>${heading(shoe.name,'',markerNameHtml(shoe.name))}<div class="nj-running-book nj-detail-book"><div class="nj-running-rings" aria-hidden="true"><i></i><i></i><i></i></div><section class="nj-detail-identity"><figure class="nj-detail-photo-sheet">${photo(shoe, 'nj-detail-photo', false, 'detail')}${pbBadges(shoe)}<figcaption class="nj-visually-hidden">${esc(shoe.name)}の写真</figcaption></figure><div class="nj-detail-summary"><h2>用途と基本情報</h2>${(shoe.usageTags || []).length ? tags(shoe) : ''}${shoeMapLinks(shoe)}${shoeArticles(shoe)}<dl class="nj-identity-facts">${fact('開始日', dateLabel(shoe.startDate))}${fact('最終使用日', dateLabel(shoe.lastDate))}${fact('総距離', kmLabel(shoe.totalKm, ' km'))}${fact('総走行時間', hoursLabel(shoe.totalDurationSeconds))}${fact('ラン回数', countLabel(shoe.runCount))}${fact('全RUNNING平均ペース', paceLabel(shoe.paceAllSeconds))}${fact('平均距離', kmLabel(shoe.avgKm, ' km/回'))}${jogPace(shoe) ? fact('JOG 平均ペース', jogPace(shoe)) : ''}</dl></div></section>${pending || !impression ? '' : `<section class="nj-record-section"><h2>履いた感想</h2><p class="nj-source-paragraph">${esc(impression)}</p><p class="nj-record-disclaimer">${esc(copy.impressionDisclaimer)}</p></section>`}<section class="nj-record-section"><h2>実走データの傾向</h2>${profileMarkup(shoe)}${hasProfiles(shoe) ? `<p class="nj-record-disclaimer">${esc(String(copy.profileDisclaimer || '').replace('私の記録範囲で', `${dateText(profileThrough)}までの私の記録の範囲で`))}</p>` : ''}</section><section class="nj-record-section nj-metrics-section"><h2>実走指標</h2><dl class="nj-detail-metric-grid">${fact('ピッチ（ケイデンス）', stepsLabel(extra.cadence))}${fact('ストライド', kmLabel(extra.stride, ' cm'))}${fact('接地時間', kmLabel(extra.gct, ' ms'))}${hasPointPace(shoe) ? fact('POINT / RACE 実効ペース', shoe.pacePoint) : ''}</dl>${hasPointPace(shoe) ? `<p class="nj-pace-method-note">${esc(paceMethodNote(shoe))}</p>` : ''}</section>${usageMarkup(shoe)}${contextMarkup(shoe)}<section class="nj-record-section"><h2>このページのデータについて</h2><p class="nj-source-paragraph">${esc(detailAbout(shoe,Boolean(impression) && !pending))}</p></section></div>${neighborNav(shoe,backTo)}${crossDiscovery()}</article>`;
   }
   function mapMode() { return maps.find((mode) => mode.id === state.mode) || maps[0]; }
   function shownMapModes(mode) {
@@ -476,14 +477,15 @@ function createJourneyRunning(root, data, api) {
       const descriptionId = index ? 'nj-map-description-2' : 'nj-map-description';
       const describedBy = index ? 'aria-describedby="nj-map-description-2"' : 'aria-describedby="nj-map-description"';
       const across = (x) => `${Number((x / 11.2).toFixed(4))}%`;
-      const leaders = positions.filter((position) => position.displacement > 8).map((position) => `<line x1="${across(position.anchorX)}" y1="${position.anchorY}" x2="${across(position.x)}" y2="${position.y}"/><circle cx="${across(position.anchorX)}" cy="${position.anchorY}" r="2.5"/>`).join('');
+      const down = (y) => `${Number((y / 7.2).toFixed(4))}%`;
+      const leaders = positions.filter((position) => position.displacement > 8).map((position) => `<line x1="${across(position.anchorX)}" y1="${down(position.anchorY)}" x2="${across(position.x)}" y2="${down(position.y)}"/><circle cx="${across(position.anchorX)}" cy="${down(position.anchorY)}" r="2.5"/>`).join('');
       const markers = positions.map((position) => {
         const shoe = shoeById.get(position.item.id);
         const shortName = (labels.marker || {})[shoe.id] || shoe.name;
         const markerLabel = shown.metric === 'cadence-stride'
           ? `${shoe.name}、平均ピッチ ${stepsLabel(position.item.cadence)}、平均ストライド ${number(position.item.stride)} cm`
           : `${shoe.name}、${shown.domain === 'point-race' ? 'POINT / RACE 実効ペース' : '平均ペース'} ${position.item.pace}、平均距離 ${number(position.item.distanceKm)} km/回`;
-        return `<button type="button" class="nj-map-marker" data-nj-map-shoe="${esc(shoe.id)}" data-anchor-x="${position.anchorX.toFixed(3)}" data-anchor-y="${position.anchorY.toFixed(3)}" data-map-x="${position.x.toFixed(3)}" data-map-y="${position.y.toFixed(3)}" data-displacement="${position.displacement.toFixed(3)}" data-tooltip-active="false" aria-label="${esc(markerLabel)}" aria-controls="nj-map-tooltip" aria-expanded="false" style="left:${across(position.x)};top:${position.y}px">${photo(shoe, 'nj-map-marker-photo', false, 'small')}<span>${markerNameHtml(shortName)}</span></button>`;
+        return `<button type="button" class="nj-map-marker" data-nj-map-shoe="${esc(shoe.id)}" data-anchor-x="${position.anchorX.toFixed(3)}" data-anchor-y="${position.anchorY.toFixed(3)}" data-map-x="${position.x.toFixed(3)}" data-map-y="${position.y.toFixed(3)}" data-displacement="${position.displacement.toFixed(3)}" data-tooltip-active="false" aria-label="${esc(markerLabel)}" aria-controls="nj-map-tooltip" aria-expanded="false" style="left:${across(position.x)};top:${down(position.y)}">${photo(shoe, 'nj-map-marker-photo', false, 'small')}<span>${markerNameHtml(shortName)}</span></button>`;
       }).join('');
       return `<div class="nj-map-axis-strip" aria-hidden="true"><span>← ${esc(axes.x.left)}</span><span class="nj-map-axis-pan">左右に動かせます</span><span>${esc(axes.x.right)} →</span></div><p class="nj-visually-hidden" id="${descriptionId}">${esc(directions(shown))} 表示幅に収まらない場合は、左右にスクロールできます。キーボードでは、この枠にフォーカスして左右の矢印キーで動かします。</p><div class="nj-map-scroll" role="group" tabindex="0" ${describedBy} aria-label="用途別シューズマップ${paired ? `（${esc(metricTitle(shown))}）` : ''}"><div class="nj-map-field" data-nj-map-pane="${esc(shown.id)}" data-domain="${shown.domain}" data-metric="${shown.metric}"><div class="nj-crosshair-line nj-crosshair-vertical" aria-hidden="true"></div><div class="nj-crosshair-line nj-crosshair-horizontal" aria-hidden="true"></div><div class="nj-crosshair-endpoints" aria-hidden="true"><span class="nj-crosshair-endpoint nj-endpoint-top" data-nj-endpoint="top">${esc(axes.y.top)}</span><span class="nj-crosshair-endpoint nj-endpoint-bottom" data-nj-endpoint="bottom">${esc(axes.y.bottom)}</span><span class="nj-crosshair-endpoint nj-endpoint-left" data-nj-endpoint="left">${esc(axes.x.left)}</span><span class="nj-crosshair-endpoint nj-endpoint-right" data-nj-endpoint="right">${esc(axes.x.right)}</span></div><svg class="nj-map-leader-layer" aria-hidden="true">${leaders}</svg><div class="nj-map-marker-layer">${markers}</div>${shown === tooltipHome ? `<aside id="nj-map-tooltip" class="nj-map-tooltip" data-metric="${shown.metric}" data-domain="${shown.domain}" role="region" aria-live="polite" aria-labelledby="nj-map-tooltip-title" hidden></aside>` : ''}</div></div>`;
     };
@@ -521,6 +523,7 @@ function createJourneyRunning(root, data, api) {
       if (!bounced || scroll.dataset.mapFits !== 'true') fitMap();
     };
     if (window.ResizeObserver) { const watch = new ResizeObserver(watchWidth); mount.querySelectorAll('.nj-map-toolbar,.nj-map-lead').forEach((part) => watch.observe(part)); }
+    if (window.ResizeObserver) { const watchField = new ResizeObserver(() => { if (state.tooltipId) positionTooltip(markerFor(state.tooltipId,tooltipPane)); }); mount.querySelectorAll('.nj-map-field').forEach((field) => watchField.observe(field)); }
     scrolls.forEach((box) => box.addEventListener('scroll', () => { if (state.tooltipId) positionTooltip(markerFor(state.tooltipId,tooltipPane)); scheduleDetailReturnScrollCapture(); api.persistState?.(); }, { passive: true }));
     mapFrame = requestAnimationFrame(() => {
       if (!mount.contains(scroll)) return;
@@ -774,7 +777,7 @@ function createJourneyRunning(root, data, api) {
     const documentFallback=(event.target===document.body||event.target===document.documentElement)&&mapSelectionWasMobile&&!mobileMapSelectionVisible();
     if(!documentFallback)responsiveMapFocus=null;
   },true);
-  return {render,restoreMapSelection};
+  return {render,restoreMapSelection,durationLabel};
 }
 
 (() => {
@@ -960,7 +963,10 @@ function createJourneyRunning(root, data, api) {
     if (route.page === 'notes') return 'サブ3に挑戦する市民ランナーとしてnoteに書いている、ランニングの記事の一覧です。';
     if (route.page === 'writing') return 'ZennとnoteにAI・Python・データ活用の開発について書いた記事の一覧です。';
     if (route.page === 'development') return 'Garmin Running Data Normalizer、AI協働、Python、データ正規化、OSSの公開プロジェクトをまとめています。';
-    if (route.page === 'about') return 'フルマラソン33回完走、自己ベスト3:13:12。長期ランニングデータとPython・AI協働を起点に、分析と可視化を続けるtsubotti63のプロフィールです。';
+    if (route.page === 'about') {
+      const best = data.shoes.flatMap((shoe) => shoe.pb || []).find((record) => record.label === 'FULL PB');
+      return `フルマラソン33回完走、自己ベスト${running.durationLabel(best.valueSeconds)}。長期ランニングデータとPython・AI協働を起点に、分析と可視化を続けるtsubotti63のプロフィールです。`;
+    }
     if (route.page === 'shoe') {
       const shoe = data.shoes.find((item) => item.id === route.shoeId);
       if (shoe && (shoe.totalKm == null || shoe.runCount == null)) return `${shoe.name}の実走記録。走行データは次の更新から掲載します。`;
@@ -1277,7 +1283,14 @@ function createJourneyRunning(root, data, api) {
     const item = document.createElement('a');
     item.className = 'ns-project'; item.href = project.url; item.target = '_blank'; item.rel = 'noopener noreferrer';
     item.innerHTML = `<span class="ns-row-number">${String(index+1).padStart(2,'0')}</span><div><h3>${escape(project.title)}&nbsp;<span aria-hidden="true">↗</span></h3><p>${escape(project.description)}</p></div>`;
-    projectContainer.append(item);
+    const group = document.createElement('div'); group.className = 'ns-project-group'; group.append(item);
+    if (project.guide) {
+      const guide = document.createElement('a');
+      guide.className = 'ns-project-guide'; guide.href = project.guide.url; guide.target = '_blank'; guide.rel = 'noopener noreferrer';
+      guide.innerHTML = `<b>${escape(project.guide.label)}&nbsp;<span aria-hidden="true">↗</span></b><small>${escape(project.guide.note)}</small>`;
+      group.append(guide);
+    }
+    projectContainer.append(group);
   });
   projectContainer.querySelector('.ns-count').textContent = String(development.projects.length).padStart(2,'0');
   const keepOpenOnWide = (more, width) => {
