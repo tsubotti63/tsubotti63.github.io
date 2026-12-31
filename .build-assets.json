@@ -1,12 +1,7 @@
 {
-  "source_commit": "335ada5e5733c31e4a0649ae8221e5d3de5626ca",
+  "source_commit": "d40e097c2ffd95d1b8b8dfa8540eb378e62f1276",
   "assets": [
     "index-KE-cOAbX.css"
   ],
-  "kept_from_previous": [
-    {
-      "file": "index-0TrGdixC.css",
-      "until": "2026-12-30T07:00:00.000Z"
-    }
-  ]
+  "kept_from_previous": []
 }
