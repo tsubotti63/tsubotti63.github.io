@@ -117,23 +117,28 @@ function createJourneyRunning(root, data, api) {
   function shoesInTitle(title) {
     const cut = String(title).indexOf('｜');
     if (cut < 0) return [];
-    let head = String(title).slice(0, cut).toLowerCase();
+    let head = halfWidth(String(title).slice(0, cut)).toLowerCase();
     const isWord = (character) => Boolean(character) && /[a-z0-9%]/.test(character);
     const found = [];
-    [...shoes].sort((a, b) => b.name.length - a.name.length).forEach((shoe) => {
-      const full = shoe.name.toLowerCase();
-      [full, full.replace(/^\S+\s+/, '')].some((name) => {
-        for (let at = head.indexOf(name); at >= 0; at = head.indexOf(name, at + 1)) {
-          if (isWord(head[at - 1]) || isWord(head[at + name.length]) || /^\s+[a-z0-9]/.test(head.slice(at + name.length))) continue;
-          head = head.slice(0, at) + ' '.repeat(name.length) + head.slice(at + name.length);
-          found.push(shoe.id);
-          return true;
-        }
-        return false;
-      });
-    });
+    titleNames.forEach(({ id, patterns }) => patterns.some((pattern) => {
+      for (const hit of head.matchAll(pattern)) {
+        const rest = head.slice(hit.index + hit[0].length);
+        if (isWord(head[hit.index - 1]) || isWord(rest[0]) || /^\s+[a-z0-9]/.test(rest)) continue;
+        if (/\d$/.test(hit[0]) && /^(?:\.\d|,\d{3}|[足本年月日時分秒週回度番位人枚個台倍種色点段冊件選割連万千百つ]|[かカヵヶケ箇][月所]|キロ)/.test(rest)) continue;
+        head = head.slice(0, hit.index) + ' '.repeat(hit[0].length) + rest;
+        found.push(id);
+        return true;
+      }
+      return false;
+    }));
     return found;
   }
+  function halfWidth(text) { return text.replace(/[™®]/g, '').replace(/[！-～]/g, (character) => String.fromCharCode(character.charCodeAt(0) - 0xFEE0)); }
+  const officialNames = { 'On Cloudmonster3HyperLS': ['LightSpray Cloudmonster 3 Hyper'], 'PUMA DIVIATE NITRO ELITE4': ['Deviate NITRO Elite 4'], 'PUMA DIVIATE NITRO ELITE3': ['Deviate NITRO Elite 3'] };
+  const titleNames = [...shoes].sort((a, b) => b.name.length - a.name.length).map((shoe) => ({ id: shoe.id, patterns: [shoe.name, shoe.name.replace(/^\S+\s+/, ''), ...(officialNames[shoe.name] || [])].map((name) => {
+    const parts = halfWidth(name).match(/\d+(?:\.\d+)?|[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[^\sA-Za-z\d]+/g).map((part) => part.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    return new RegExp(parts.reduce((text, part) => `${text}${/\d$/.test(text) && /^\d/.test(part) ? '\\s+' : '\\s*'}${part}`), 'g');
+  }) }));
   function shoeArticles(shoe) {
     const articles = (api.runningArticles || []).filter((article) => shoesInTitle(article.title).includes(shoe.id));
     if (!articles.length) return '';
