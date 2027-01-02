@@ -134,8 +134,8 @@ function createJourneyRunning(root, data, api) {
     return found;
   }
   function halfWidth(text) { return text.replace(/[™®]/g, '').replace(/[！-～]/g, (character) => String.fromCharCode(character.charCodeAt(0) - 0xFEE0)); }
-  const officialNames = { 'On Cloudmonster3HyperLS': ['LightSpray Cloudmonster 3 Hyper'], 'PUMA DIVIATE NITRO ELITE4': ['Deviate NITRO Elite 4'], 'PUMA DIVIATE NITRO ELITE3': ['Deviate NITRO Elite 3'] };
-  const titleNames = [...shoes].sort((a, b) => b.name.length - a.name.length).map((shoe) => ({ id: shoe.id, patterns: [shoe.name, shoe.name.replace(/^\S+\s+/, ''), ...(officialNames[shoe.name] || [])].map((name) => {
+  const otherNames = { 'shoe-48': ['LightSpray Cloudmonster 3 Hyper'], 'shoe-06': ['Deviate NITRO Elite 4', 'DIVIATE NITRO ELITE4'], 'shoe-09': ['Deviate NITRO Elite 3', 'DIVIATE NITRO ELITE3'] };
+  const titleNames = [...shoes].sort((a, b) => b.name.length - a.name.length).map((shoe) => ({ id: shoe.id, patterns: [shoe.name, shoe.name.replace(/^\S+\s+/, ''), ...(otherNames[shoe.id] || [])].map((name) => {
     const parts = halfWidth(name).match(/\d+(?:\.\d+)?|[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[^\sA-Za-z\d]+/g).map((part) => part.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     return new RegExp(parts.reduce((text, part) => `${text}${/\d$/.test(text) && /^\d/.test(part) ? '\\s+' : '\\s*'}${part}`), 'g');
   }) }));
