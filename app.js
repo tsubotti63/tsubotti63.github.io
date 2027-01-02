@@ -78,6 +78,9 @@ function createJourneyRunning(root, data, api) {
   function pbLabel(value) {
     return String(value).replace(/^(フル|ハーフ|10km|5km)\s*PB$/, '$1 PB');
   }
+  function raceLabel(value) {
+    return value ? String(value).replace(/ (?=20\d\d$)/, '') : '大会名の記録なし';
+  }
   function photo(shoe, className, lazy = true, size) {
     const source = shoe && api.image(shoe.id, size);
     const responsive = shoe && size !== 'small' && size !== 'detail' && api.imageSet?.(shoe.id);
@@ -246,7 +249,7 @@ function createJourneyRunning(root, data, api) {
   function contextMarkup(shoe) {
     const entries = [];
     (shoe.pb || []).forEach((record) => entries.push(`<li><strong>${esc(pbLabel((labels.pb || {})[record.label] || record.label))}</strong> — ${esc(dateLabel(record.date))} / ${esc(durationLabel(record.valueSeconds))}</li>`));
-    (shoe.raceHistory || []).forEach((race) => entries.push(`<li><strong>レース</strong> — ${esc(dateLabel(race.date))} / ${esc(race.name || '大会名の記録なし')} / ${esc(number(race.distanceKm))} km / ${esc(durationLabel(race.durationSeconds))}</li>`));
+    (shoe.raceHistory || []).forEach((race) => entries.push(`<li><strong>レース</strong> — ${esc(dateLabel(race.date))} / ${esc(raceLabel(race.name))} / ${esc(number(race.distanceKm))} km / ${esc(durationLabel(race.durationSeconds))}</li>`));
     const usage = shoe.usageContext || {};
     if (usage.long && usage.long.tagged) entries.push(`<li><strong>ロング走</strong> — 20km以上 ${esc(usage.long.count)}回 / 最長 ${esc(number(usage.long.maxDistanceKm))} km</li>`);
     if (usage.trail && usage.trail.tagged) entries.push(`<li><strong>トレイル</strong> — ${esc(usage.trail.activityCount)}回 / ${esc(number(usage.trail.totalDistanceKm))} km</li>`);
